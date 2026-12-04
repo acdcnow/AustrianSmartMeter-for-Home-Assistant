@@ -18,7 +18,11 @@ meter register, so the summed day is reported as a period value
 (``wertetyp == "DAY"``) rather than as a ``total_increasing`` meter reading. A
 meter in an energy community is answered with one record per community beside
 its own, which is why the meter's own record (the one without an ``ec_id``) is
-the one that is summed.
+the one that is summed. That record also carries the community split
+(``selfCoverageValues``) and the remaining grid usage
+(``gridUsageLeftoverValues``), which are reported as daily readings of their
+own. The portal publishes a day only after it has ended and the split later
+still, so the current day is never requested.
 """
 
 from __future__ import annotations
@@ -56,6 +60,15 @@ LEGACY_ACCOUNT_URL = f"{BASE_URL}/User/GetAccountIdByBussinespartnerId"
 LEGACY_METER_URL = f"{BASE_URL}/User/GetMeteringPointByAccountId"
 
 CONSUMPTION_RECORD_URL = f"{BASE_URL}/ConsumptionRecord/Day"
+
+# ``ConsumptionRecord/Day`` answers the meter's total in ``meteredValues``. A
+# meter in an energy community (Energiegemeinschaft) is answered with the split
+# as well: ``gridUsageLeftoverValues`` is the part taken from the grid and
+# ``selfCoverageValues`` the part the community covered. The portal publishes
+# that split only for days before the current one.
+OBIS_CONSUMPTION = "1-1:1.9.0"
+OBIS_GRID_CONSUMPTION = "1-1:1.9.0-GRID"
+OBIS_COMMUNITY_CONSUMPTION = "1-1:1.9.0-EC"
 
 # The ``context`` query parameter selects the portal's data context. Both
 # independent third party clients of this portal use ``2`` for the user and
@@ -131,6 +144,23 @@ def _base_record(payload: Any) -> Any:
     return payload[0]
 
 
+def _numbers(values: Any) -> list[float]:
+    """Return the numeric entries of a portal value array."""
+    return [
+        float(value)
+        for value in values or []
+        if isinstance(value, (int, float)) and not isinstance(value, bool)
+    ]
+
+
+def _sum_values(record: Any, key: str) -> float | None:
+    """Return the sum of one value array of a record, None if it has no values."""
+    if not isinstance(record, dict):
+        return None
+    values = _numbers(record.get(key))
+    return sum(values) if values else None
+
+
 def _sum_consumption(payload: Any) -> float | None:
     """Sum up the consumption values of a ConsumptionRecord/Day response.
 
@@ -143,20 +173,37 @@ def _sum_consumption(payload: Any) -> float | None:
     if record is None:
         return None
 
-    values: list[float] = []
+    values = _numbers(record.get("meteredValues")) if isinstance(record, dict) else []
     if isinstance(record, dict):
-        for value in record.get("meteredValues") or []:
-            if isinstance(value, (int, float)):
-                values.append(float(value))
         for entry in record.get("consumptionRecords") or []:
-            if isinstance(entry, dict) and isinstance(
-                entry.get("value"), (int, float)
-            ):
-                values.append(float(entry["value"]))
+            if isinstance(entry, dict):
+                values.extend(_numbers([entry.get("value")]))
 
     if not values:
         return None
     return sum(values)
+
+
+def _day_reading(obis: str, name: str, day: date, kwh: float) -> dict[str, Any]:
+    """Return one daily reading in the integration's reading contract.
+
+    The portal reports kWh, the entities are fed Wh (see sensor.py). The reading
+    is flagged as a daily value because it is the energy of one day, not a
+    cumulative meter reading.
+    """
+    return {
+        "obisCode": obis,
+        "name": name,
+        "wertetyp": VALUE_TYPE_DAY,
+        "einheit": UNIT_WH,
+        "messwerte": [
+            {
+                "zeitpunkt": f"{day.isoformat()}T00:00:00",
+                "messwert": round(kwh * KWH_TO_WH, 3),
+                "status": "VALID",
+            }
+        ],
+    }
 
 
 def _normalise_metering_point(raw: Any) -> dict[str, Any]:
@@ -366,10 +413,16 @@ class NetzNoeClient(SmartmeterClient):
     def historical_data(
         self, zaehlpunktnummer: str, date_from: date = None, date_until: date = None
     ) -> list[dict[str, Any]]:
-        """Return the consumption of a single day as an OBIS reading.
+        """Return the consumption of a single day as OBIS readings.
 
-        The portal reports *energy consumed per interval* (kWh), not a
-        cumulative meter reading, so the reading is flagged as a daily value.
+        The total is always reported. A meter in an energy community also gets
+        its grid share and its community share, which the portal adds to the
+        same answer. The portal reports *energy consumed per interval* (kWh),
+        not a cumulative meter reading, so every reading is a daily value.
+
+        A day is published only after it has ended, and the energy community
+        split later still, so the current day is never requested: a request for
+        today or later reports the newest complete day instead.
         """
         self._ensure_session()
 
@@ -377,38 +430,54 @@ class NetzNoeClient(SmartmeterClient):
             date_until = date.today()
         if date_from is None:
             date_from = date_until - timedelta(days=1)
-        day = date_from
+        day = min(date_from, date.today() - timedelta(days=1))
 
         payload = self._get_json(
             CONSUMPTION_RECORD_URL,
             params={"meterId": zaehlpunktnummer, "day": day.isoformat()},
         )
 
-        total_kwh = _sum_consumption(payload)
-        if total_kwh is None:
-            LOGGER.debug(
-                "Netz NOE: no consumption values for %s on %s", zaehlpunktnummer, day
-            )
-            return []
+        record = _base_record(payload)
+        readings: list[dict[str, Any]] = []
 
-        return [
-            {
-                # 1.9.0 is the OBIS code for energy consumed within an interval,
-                # which is exactly what the portal reports. The portal does not
-                # expose the cumulative meter reading (1.8.0).
-                "obisCode": "1-1:1.9.0",
-                "name": "Daily Consumption",
-                "wertetyp": VALUE_TYPE_DAY,
-                "einheit": UNIT_WH,
-                "messwerte": [
-                    {
-                        "zeitpunkt": f"{day.isoformat()}T00:00:00",
-                        "messwert": round(total_kwh * KWH_TO_WH, 3),
-                        "status": "VALID",
-                    }
-                ],
-            }
-        ]
+        total_kwh = _sum_consumption(payload)
+        if total_kwh is not None:
+            # 1.9.0 is the OBIS code for energy consumed within an interval,
+            # which is exactly what the portal reports. It does not expose the
+            # cumulative meter reading (1.8.0).
+            readings.append(
+                _day_reading(OBIS_CONSUMPTION, "Daily Consumption", day, total_kwh)
+            )
+
+        grid_kwh = _sum_values(record, "gridUsageLeftoverValues")
+        if grid_kwh is not None:
+            readings.append(
+                _day_reading(
+                    OBIS_GRID_CONSUMPTION,
+                    "Daily Grid Consumption",
+                    day,
+                    grid_kwh,
+                )
+            )
+
+        community_kwh = _sum_values(record, "selfCoverageValues")
+        if community_kwh is not None:
+            readings.append(
+                _day_reading(
+                    OBIS_COMMUNITY_CONSUMPTION,
+                    "Daily Energy Community Consumption",
+                    day,
+                    community_kwh,
+                )
+            )
+
+        if not readings:
+            LOGGER.debug(
+                "Netz NOE: no consumption values for %s on %s",
+                zaehlpunktnummer,
+                day,
+            )
+        return readings
 
     def consumptions(self) -> list[dict[str, Any]]:
         """Netz NOE does not expose ready made 'yesterday' statistics."""

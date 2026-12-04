@@ -6,9 +6,35 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 The current line requires **Home Assistant 2026.9** or newer.
 
+## [1.4.0] - 2026-12-04
+
+### Added
+
+* **Netz Niederösterreich reports the energy community split (issue #17).** A meter in an
+  energy community is answered with its total consumption (`meteredValues`), the
+  remaining grid usage (`gridUsageLeftoverValues`) and the community coverage
+  (`selfCoverageValues`). The portal's total remains the *Daily Consumption* sensor; the
+  split is reported as *Daily Grid Consumption* and *Daily Energy Community Consumption*,
+  both in Wh as daily values. The documentation states that either the total or the two
+  split sensors belong in the Energy dashboard, never all three.
+
+### Changed
+
+* **Netz Niederösterreich never requests the current day.** The portal publishes a day
+  only after it has ended and adds the energy community split later still, so a request
+  for today, or for a later date, reads the newest complete day instead.
+* **The README describes installation through the Home Assistant Marketplace**
+  (2026.11 and newer) and uses a factual style without decorative icons or badges.
+
+### Fixed
+
+* **The energy community values are no longer discarded.** The client summed only
+  `meteredValues` and ignored the two split arrays; meters in an energy community now
+  receive all three readings.
+
 ## [1.3.0] - 2026-11-24
 
-### ✨ Added
+### Added
 
 * **A scan interval in seconds for the providers whose meter pushes its values.**
   energyLIVE and the DSMR customer interface are now polled in **seconds** (options form:
@@ -20,7 +46,7 @@ The current line requires **Home Assistant 2026.9** or newer.
   is left alone for the pause its `Retry-After` names - 15 minutes when the answer names
   none, at most 6 hours. The next successful poll returns to the configured interval.
 
-### 🛠 Changed
+### Changed
 
 * **An energyLIVE poll costs one request per metering device.** The device list, the
   device details and the measurement keys are cached for six hours instead of being
@@ -29,7 +55,7 @@ The current line requires **Home Assistant 2026.9** or newer.
   for readings at all. A 404 on a reading drops the cache, so a re-paired device is found
   again with the next poll.
 
-### 🔧 Fixed
+### Fixed
 
 * **The DSMR / P1 port is opened at the meter's own baud rate and framing.** Every port
   was opened at serialx's default of 9600 8N1, so the Austrian Sagemcom T210-D-R (115200
@@ -52,7 +78,7 @@ The current line requires **Home Assistant 2026.9** or newer.
 
 ## [1.2.2] - 2026-10-23
 
-### ✨ Added
+### Added
 
 * **Salzburg Netz imports its load profile into the long-term statistics.** The 15-minute
   values are summed per hour and written with their real timestamps, so a day that the
@@ -60,7 +86,7 @@ The current line requires **Home Assistant 2026.9** or newer.
   dashboard at the right time instead of at poll time. The first import covers one year of
   history, three months per request and metering point.
 
-### 🔧 Fixed
+### Fixed
 
 * **Salzburg Netz waits after HTTP 429.** A refused request pauses its category for six
   hours - ending just before the next scheduled poll - instead of being repeated, and a
@@ -68,7 +94,7 @@ The current line requires **Home Assistant 2026.9** or newer.
 
 ## [1.2.1] - 2026-10-10
 
-### 🔧 Fixed
+### Fixed
 
 * **energiedaten.at returned no readings (issue #6).** The adapter sent an `obis_codes[]`
   filter that the documented data endpoint does not have, and asked for one hard-coded day
@@ -92,7 +118,7 @@ The current line requires **Home Assistant 2026.9** or newer.
   record and its community records summed up together, which counted the same energy
   twice.
 
-### 🛠 Changed
+### Changed
 
 * The **newest day** is reported for `energiedaten.at` instead of a fixed "yesterday",
   and each reading carries the day it belongs to (`day`, `period_from`, `period_to`).
@@ -103,7 +129,7 @@ The current line requires **Home Assistant 2026.9** or newer.
 * The `energiedaten.at` adapter documents the data endpoint's contract (window, `order`,
   cursor, client-side code selection, Vienna days) in its module docstring.
 
-### 📝 Documentation
+### Documentation
 
 * **`CHANGELOG.md`** (this file) and a reworked `README.md` with the project banner, a
   table of contents, per-provider setup notes, troubleshooting entries for both reported
@@ -114,7 +140,7 @@ The current line requires **Home Assistant 2026.9** or newer.
   (**GPL-3.0**). It said MIT, which contradicted the licence file that was added on
   2026-09-23.
 
-### 🎨 Brand
+### Brand
 
 * New brand images built from the project banner (`austria_smartmeter.jpg`): the icon is a
   square around the smart meter with the Austrian flag, the logo a 4:1 band through the
@@ -126,7 +152,7 @@ The first stable 1.2.x release. On top of the 1.2.0-beta.1 foundation (Home Assi
 2026.9 compatibility, the repaired Netz Niederösterreich login, brand images) it adds
 **six providers** to one integration:
 
-### ✨ Added
+### Added
 
 * **energiedaten.at** — an API platform that republishes Austrian smart meter data.
   Configured with an API key; its 15-minute interval readings are summed up per local day.
@@ -144,7 +170,7 @@ The first stable 1.2.x release. On top of the 1.2.0-beta.1 foundation (Home Assi
   profiles, read with an API key from the service portal plus the customer number. One
   request per metering point per day.
 
-### 📝 Documentation
+### Documentation
 
 * The providers that are not grid operators (energyLIVE, energiedaten.at, aWATTar,
   Selectra) and the APIs that could not be checked against a live service
@@ -152,7 +178,7 @@ The first stable 1.2.x release. On top of the 1.2.0-beta.1 foundation (Home Assi
 
 ## [1.2.0-beta.1] - 2026-09-19
 
-### 🔧 Fixed
+### Fixed
 
 * **The Netz Niederösterreich login endpoint (issue #1)** was misspelled, so the portal
   answered an HTML error page and every setup attempt failed with the unhelpful
@@ -171,7 +197,7 @@ The first stable 1.2.x release. On top of the 1.2.0-beta.1 foundation (Home Assi
   longer advertised as a cumulative `total_increasing` meter reading. It is exposed as a
   `Daily Consumption` sensor with `state_class: total`.
 
-### 🛠 Changed
+### Changed
 
 * **Home Assistant 2026.9 compatibility:** the coordinator is stored in
   `entry.runtime_data` instead of `hass.data`; the config and options flows use
@@ -182,7 +208,7 @@ The first stable 1.2.x release. On top of the 1.2.0-beta.1 foundation (Home Assi
   arithmetic. Only `lxml` remains.
 * Typed `DataUpdateCoordinator`, lazy logging and assorted cleanup.
 
-### ✨ Added
+### Added
 
 * **Brand images** in `custom_components/asm/brand/` (`icon`, `icon@2x`, `logo`,
   `logo@2x`, `dark_logo`, `dark_logo@2x`). Custom integrations can ship brand images
@@ -193,13 +219,13 @@ The first stable 1.2.x release. On top of the 1.2.0-beta.1 foundation (Home Assi
 * A documentation wiki with an Architecture Design Document, a Software Design Document
   and workflow diagrams.
 
-### 📝 Documentation
+### Documentation
 
 * The pre-2026.9 design documentation was archived in the wiki.
 
 ## [1.1.8] - 2026-01-09
 
-### 🔧 Fixed
+### Fixed
 
 * Config flow and option handling, which crashed the "Configure" dialog with a
   `500 Internal Server Error`.
@@ -210,7 +236,7 @@ The first stable 1.2.x release. On top of the 1.2.0-beta.1 foundation (Home Assi
 
 ## [1.1.6] - 2026-01-03
 
-### ✨ Added
+### Added
 
 * **Internationalization (i18n):** full translation support for the config flow and the
   options — English (`en`), German (`de`), French (`fr`), Italian (`it`) and Spanish
@@ -224,20 +250,20 @@ The first stable 1.2.x release. On top of the 1.2.0-beta.1 foundation (Home Assi
   provider's portal.
 * **Feed-in support:** production sensors (OBIS 2.8.0) next to consumption.
 
-### 🛠 Changed
+### Changed
 
 * **Entity naming:** entities use the friendly name set in the web portal instead of the
   long metering point ID.
 * **Unit of measurement:** **Wh** is enforced as the native unit, so the Energy dashboard
   and the long-term statistics stay consistent.
 
-### 🔧 Fixed
+### Fixed
 
 * `AttributeError` crashes when the API returned `null` for statistic values.
 * Consumption statistics were not always assigned to the right meter when the API's
   response structure varied (list vs. dict).
 
-### ⚠️ Breaking
+### Breaking
 
 * **Entity IDs changed** with the naming cleanup. Dashboards and automations that used
   `sensor.smart_meter_at…` have to be pointed at the new entity IDs.
