@@ -1,5 +1,7 @@
 <div align="center">
 
+<img src="docs/assets/austria-smartmeter-hero.jpeg" alt="Austria Smartmeter integration illustration" width="360">
+
 # Austria Smartmeter for Home Assistant
 
 **Electricity, gas, prices and tariffs for your Home Assistant Energy dashboard.**
