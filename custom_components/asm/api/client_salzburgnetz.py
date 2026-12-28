@@ -67,6 +67,13 @@ empty), ``Adresse_der_Anlage`` as one text, ``Vertragsbeginn`` and
 ("X" or empty) and ``Gerätenummer``. A metering point can have several rows: an
 earlier contract, or a second device.
 
+Gas metering points (``Sparte`` "Gas", metering points starting with "AT900")
+have no load profile. ``/readings`` and ``/consumption`` answer for the customer
+number without a ``ZP`` and list the rows of all metering points, so the gas rows
+are filtered by metering point. ``/readings`` carries the yearly meter readings
+in m³ and ``/consumption`` the billed energy per period in kWh. Both answers are
+cached for the day and only one request per customer number is sent.
+
 The consumption and feed-in registers therefore also carry their quarter hours as
 ``intervals``, with a ``statistic_id`` (``asm:<Zählpunkt>_consumption``): statistics.py
 imports them into Home Assistant's long-term statistics with their real timestamps,
@@ -147,6 +154,19 @@ INTERVAL_MINUTES = 15
 # Verified live (2026-11-09) on a metering point that joined a community: before that
 # day ``profile``'s "P.01" matched the grid meter, from that day on "G.01" did.
 PROFILE_URLS = {name: f"{BASE_URL}/{name}" for name in ("profile", "profile_eg")}
+
+# Load profiles exist for electricity metering points only: the API refuses a gas
+# metering point as ``ZP`` with HTTP 400 ("ZP muss genau 33 Zeichen lang sein und mit
+# 'AT004000' beginnen."), also for ``readings`` and ``consumption``. Gas data is asked
+# for the customer number as a whole and filtered by metering point.
+READINGS_URL = f"{BASE_URL}/readings"
+CONSUMPTION_URL = f"{BASE_URL}/consumption"
+_ELECTRICITY_PREFIX = "AT004000"
+_GAS_REGISTER = "7-0:3.0.0"
+_GAS_ENERGY_REGISTER = "gas_energy"
+GAS_DEVICE_MODEL = "Salzburg Netz gas meter (meter readings)"
+# Units of a gas meter reading after _normalise drops the superscript of "m³".
+_VOLUME_UNITS = ("m", "m3")
 
 # How many days before today a poll reads as well. The operator can deliver a day
 # as placeholders first (zeros marked "Ersatzwert nicht belastbar" or "Wert ist
@@ -1110,6 +1130,146 @@ def _readings_from_profile(
     return [readings[obis] for obis in sorted(readings)]
 
 
+def _is_gas_metering_point(
+    identifier: str, info: Mapping[str, Any] | None = None
+) -> bool:
+    """Return True for a metering point that has no electricity load profile."""
+    point = str(identifier or "").strip().upper()
+    if _is_metering_point(point) and not point.startswith(_ELECTRICITY_PREFIX):
+        return True
+    contracts = (info or {}).get("vertraege")
+    if not isinstance(contracts, list):
+        return False
+    sparten = {
+        _normalise(contract.get("sparte"))
+        for contract in contracts
+        if isinstance(contract, dict) and _normalise(contract.get("sparte"))
+    }
+    return "gas" in sparten and "strom" not in sparten
+
+
+def _gas_readings(
+    records: list[dict[str, Any]], zaehlpunkt: str
+) -> list[dict[str, Any]]:
+    """Turn the ``readings`` rows of a gas metering point into one meter register."""
+    point = str(zaehlpunkt or "").strip().upper()
+    values: list[dict[str, Any]] = []
+    for record in records:
+        if not isinstance(record, dict):
+            continue
+        if _scalar(_lookup(record, _METERING_POINT_FIELDS)).upper() != point:
+            continue
+        day = _parse_date(_scalar(_lookup(record, ("ablesedatum",))))
+        value = _number(_lookup(record, ("zaehlerstand",)))
+        unit = _scalar(_lookup(record, ("masseinheit", "einheit")))
+        if day is None or value is None or _normalise(unit) not in _VOLUME_UNITS:
+            LOGGER.debug(
+                "Salzburg Netz: unusable gas meter reading of %s (unit %r)", point, unit
+            )
+            continue
+        values.append(
+            {
+                "zeitpunkt": datetime(
+                    day.year, day.month, day.day, tzinfo=_vienna()
+                ).isoformat(),
+                "messwert": value,
+                "meter_number": _scalar(_lookup(record, ("geraetenummer",))),
+            }
+        )
+    if not values:
+        return []
+
+    # On the day a meter is replaced, the new meter's lower value comes last.
+    values.sort(key=lambda entry: (entry["zeitpunkt"], -entry["messwert"]))
+    if len(values) > 1:
+        previous, latest = values[-2:]
+        if (
+            latest["meter_number"] == previous["meter_number"]
+            and latest["messwert"] >= previous["messwert"]
+        ):
+            latest["consumption_since_previous_m3"] = round(
+                latest["messwert"] - previous["messwert"], 3
+            )
+    return [
+        {
+            "obisCode": _GAS_REGISTER,
+            "name": "Gas Meter Reading",
+            "wertetyp": "METER_READ",
+            "einheit": "m³",
+            "messwerte": values,
+            "records_read": len(values),
+        }
+    ]
+
+
+def _billed_periods(
+    records: list[dict[str, Any]], zaehlpunkt: str
+) -> list[dict[str, Any]]:
+    """Return the billed gas periods of a metering point, oldest first."""
+    point = str(zaehlpunkt or "").strip().upper()
+    periods: dict[tuple[date, date], float] = {}
+    for record in records:
+        if not isinstance(record, dict):
+            continue
+        if _scalar(_lookup(record, _METERING_POINT_FIELDS)).upper() != point:
+            continue
+        kind = _normalise(_lookup(record, ("artDerEnergiedaten",)))
+        if kind and not kind.startswith("gesamtverbrauch"):
+            continue
+        start = _parse_date(_scalar(_lookup(record, ("datumVon",))))
+        end = _parse_date(_scalar(_lookup(record, ("datumBis",))))
+        value = _number(_lookup(record, ("wert",)))
+        unit = _normalise(_lookup(record, _UNIT_FIELDS))
+        if start is None or end is None or value is None or unit != "kwh":
+            continue
+        if end.date() < start.date():
+            continue
+        periods[(start.date(), end.date())] = value
+    return [
+        {"from": start.isoformat(), "until": end.isoformat(), "kwh": value}
+        for (start, end), value in sorted(
+            periods.items(), key=lambda item: (item[0][1], item[0][0])
+        )
+    ]
+
+
+def _with_billed_energy(
+    readings: list[dict[str, Any]],
+    periods: list[dict[str, Any]],
+    zaehlpunkt: str,
+    name: str,
+) -> list[dict[str, Any]]:
+    """Add the billed energy as meter-reading attributes and a statistic reading."""
+    if not periods:
+        return readings
+    latest = periods[-1]
+    if readings:
+        reading = readings[0]
+        days = (
+            date.fromisoformat(latest["until"])
+            - date.fromisoformat(latest["from"])
+        ).days + 1
+        reading["billed_energy_kwh"] = latest["kwh"]
+        reading["billed_from"] = latest["from"]
+        reading["billed_until"] = latest["until"]
+        if days > 0:
+            reading["billed_kwh_per_day"] = round(latest["kwh"] / days, 2)
+        entries = reading.get("messwerte") or []
+        if entries:
+            newest = entries[-1]
+            m3 = newest.get("consumption_since_previous_m3")
+            if m3 and newest["zeitpunkt"][:10] == latest["until"]:
+                reading["kwh_per_m3"] = round(latest["kwh"] / m3, 3)
+    return [
+        *readings,
+        {
+            "statistic_id": _statistic_id(zaehlpunkt, _GAS_ENERGY_REGISTER),
+            "statistic_name": f"{name} Gas Consumption ({zaehlpunkt})",
+            "billed_periods": periods,
+        },
+    ]
+
+
 class _TooManyRequests(SmartmeterConnectionError):
     """The API refused a request with HTTP 429."""
 
@@ -1161,6 +1321,8 @@ class SalzburgNetzClient(SmartmeterClient):
         self._found: dict[str, dict[str, Any]] = {}
         self._device_details: dict[str, tuple[date, dict[str, Any]]] = {}
         self._profiles: dict[tuple[str, str, str], tuple[date, list[dict[str, Any]]]] = {}
+        self._meter_reading_rows: tuple[date, list[dict[str, Any]]] | None = None
+        self._consumption_rows: tuple[date, list[dict[str, Any]]] | None = None
         # After an HTTP 429 the category (its URL) is not requested until this
         # moment: every poll and every statistics import would hit it again.
         self._throttled_until = _THROTTLED_UNTIL.setdefault(self.gpnr, {})
@@ -1437,7 +1599,9 @@ class SalzburgNetzClient(SmartmeterClient):
             info.update(self._device_details_for(identifier))
             info["geschaeftspartner"] = GRID_OPERATOR
             info["gpnr"] = self.gpnr
-            info["device_model"] = DEVICE_MODEL
+            info["device_model"] = (
+                GAS_DEVICE_MODEL if _is_gas_metering_point(identifier, info) else DEVICE_MODEL
+            )
             metering_points.append(info)
 
         return [{"zaehlpunkte": metering_points}]
@@ -1488,11 +1652,86 @@ class SalzburgNetzClient(SmartmeterClient):
         self._profiles[cache_key] = (_today(), records)
         return records
 
+    def _billed_energy(self, identifier: str) -> list[dict[str, Any]]:
+        """Return the billing periods of a gas metering point, read once a day.
+
+        One request answers all metering points of the customer number. The billed
+        energy is a bonus: when it cannot be read, the meter readings stay.
+        """
+        try:
+            if self._consumption_rows is None or self._consumption_rows[0] != _today():
+                self._consumption_rows = (
+                    _today(),
+                    _records(self._post(CONSUMPTION_URL, self._body())),
+                )
+        except SmartmeterLoginError:
+            raise
+        except SmartmeterError as err:
+            LOGGER.warning(
+                "Salzburg Netz: the billed energy of %s could not be read: %s",
+                identifier,
+                err,
+            )
+            return []
+        records = self._consumption_rows[1]
+        periods = _billed_periods(records, identifier)
+        if not periods:
+            LOGGER.debug(
+                "Salzburg Netz: no billed energy of %s among %s row(s) with the fields %s",
+                identifier,
+                len(records),
+                sorted(
+                    {
+                        str(key)
+                        for record in records
+                        if isinstance(record, dict)
+                        for key in record
+                    }
+                ),
+            )
+        return periods
+
+    def _meter_readings(self, identifier: str) -> list[dict[str, Any]]:
+        """Return the meter readings of a gas metering point, read once a day.
+
+        One request answers all metering points of the customer number.
+        """
+        if self._meter_reading_rows is None or self._meter_reading_rows[0] != _today():
+            self._meter_reading_rows = (
+                _today(),
+                _records(self._post(READINGS_URL, self._body())),
+            )
+        records = self._meter_reading_rows[1]
+        name = (self._found.get(identifier) or {}).get("zaehlpunktName") or "Smart Meter"
+        readings = _gas_readings(records, identifier)
+        if periods := self._billed_energy(identifier):
+            return _with_billed_energy(readings, periods, identifier, name)
+        if not readings:
+            # Field names only: the values are personal data.
+            LOGGER.warning(
+                "Salzburg Netz: no usable meter reading of %s among %s row(s) with "
+                "the fields %s",
+                identifier,
+                len(records),
+                sorted(
+                    {
+                        str(key)
+                        for record in records
+                        if isinstance(record, dict)
+                        for key in record
+                    }
+                ),
+            )
+        return readings
+
     def historical_data(
         self, zaehlpunktnummer: str, date_from: date | None = None,
         date_until: date | None = None
     ) -> list[dict[str, Any]]:
         """Return the 15-minute load profile of one metering point.
+
+        A gas metering point has none; its meter readings and billed gas periods are
+        returned instead, whatever the period.
 
         The default period is the last ``reread_days`` days up to today: the
         operator publishes a day between 10:00 and 12:00 and can replace its
@@ -1505,9 +1744,11 @@ class SalzburgNetzClient(SmartmeterClient):
         the API's date (_api_today), and one that starts after it is not requested.
         """
         self._ensure_session()
-        identifier = str(zaehlpunktnummer or "").strip()
+        identifier = str(zaehlpunktnummer or "").strip().upper()
         if not identifier:
             raise SmartmeterQueryError("No metering point given.")
+        if _is_gas_metering_point(identifier, self._found.get(identifier)):
+            return self._meter_readings(identifier)
 
         today = _today()
         history = date_from is not None or date_until is not None
@@ -1534,7 +1775,7 @@ class SalzburgNetzClient(SmartmeterClient):
     def consumptions(self) -> list[dict[str, Any]]:
         """A load profile has no ready made statistics.
 
-        The billed amounts live in the ``consumption`` category, which this
-        adapter does not read yet.
+        Gas billed amounts are read per metering point in ``historical_data`` and
+        imported from that reading, so this provider-wide hook stays empty.
         """
         return []

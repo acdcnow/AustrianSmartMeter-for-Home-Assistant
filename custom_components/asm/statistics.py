@@ -38,6 +38,12 @@ the poll has not keep their values. E-Werk Gösting's poll reads the last four d
 and the settled ones among them count (yesterday from 12:00 on): a day's values can
 be corrected from 12:00 of the following day until the end of the third day after
 it, about two and a half days.
+
+A reading with ``billed_periods`` (Salzburg Netz gas) holds the billed energy of
+billing periods in kWh, usually one a year. Each period is written at noon of its
+last day, with the running total as ``state`` and ``sum``. Stored periods are
+merged with those of the poll, so their sums stay when an old period is no longer
+listed.
 """
 from __future__ import annotations
 
@@ -173,7 +179,10 @@ def statistic_readings(
             if (
                 isinstance(reading, dict)
                 and reading.get("statistic_id")
-                and isinstance(reading.get("intervals"), list)
+                and (
+                    isinstance(reading.get("intervals"), list)
+                    or isinstance(reading.get("billed_periods"), list)
+                )
             ):
                 yield zaehlpunkt, reading
 
@@ -438,6 +447,9 @@ class StatisticsImporter:
                     reading["statistic_id"], error,
                 )
                 continue
+            if isinstance(reading.get("billed_periods"), list):
+                await self._async_import_billed(reading)
+                continue
             job = await self._async_job(reading, today)
             if job is None:
                 continue
@@ -568,6 +580,84 @@ class StatisticsImporter:
             base = await self._async_sum_before(job.statistic_id, first)
         job.stale, job.rewrite, job.kept = stale, rewrite, kept
         job.base = round((base or 0.0) * 1000, 3)  # no row before: from 0
+
+    async def _async_import_billed(self, reading: Mapping[str, Any]) -> None:
+        """Write the billed energy of billing periods at the end of each period."""
+        statistic_id = reading.get("statistic_id")
+        if (
+            not isinstance(statistic_id, str)
+            or not valid_statistic_id(statistic_id)
+            or not statistic_id.startswith(f"{DOMAIN}:")
+        ):
+            self._warn_once(
+                ("statistic_id", str(statistic_id)),
+                "%r is no valid statistic id of this integration; its values are "
+                "not imported into the long-term statistics",
+                statistic_id,
+            )
+            return
+
+        found = await get_instance(self.hass).async_add_executor_job(
+            statistics_during_period,
+            self.hass,
+            datetime.fromtimestamp(0, UTC),
+            None,
+            {statistic_id},
+            "hour",
+            None,
+            {"sum"},
+        )
+        # Start -> kWh of the period: the difference of the stored running totals.
+        energy: dict[int, float] = {}
+        previous = 0.0
+        for row in sorted(found.get(statistic_id) or [], key=lambda row: row["start"]):
+            if row.get("sum") is None:
+                continue
+            energy[int(row["start"])] = round(float(row["sum"]) - previous, 3)
+            previous = float(row["sum"])
+
+        per_day: dict[date, int] = {}
+        for period in reading.get("billed_periods") or []:
+            if not isinstance(period, Mapping):
+                continue
+            try:
+                day = date.fromisoformat(str(period["until"]))
+                kwh = float(period["kwh"])
+            except (KeyError, TypeError, ValueError):
+                continue
+            if not math.isfinite(kwh):
+                continue
+            count = per_day.get(day, 0)
+            per_day[day] = count + 1
+            start = datetime(day.year, day.month, day.day, 12, tzinfo=VIENNA) + timedelta(
+                hours=count
+            )
+            energy[int(start.timestamp())] = kwh
+        if not energy:
+            return
+
+        total = 0.0
+        rows: list[StatisticData] = []
+        for start_ts in sorted(energy):
+            total = round(total + energy[start_ts], 3)
+            rows.append(
+                StatisticData(
+                    start=datetime.fromtimestamp(start_ts, UTC), state=total, sum=total
+                )
+            )
+        async_add_external_statistics(
+            self.hass,
+            StatisticMetaData(
+                mean_type=StatisticMeanType.NONE,
+                has_sum=True,
+                name=str(reading.get("statistic_name") or statistic_id),
+                source=DOMAIN,
+                statistic_id=statistic_id,
+                unit_class=EnergyConverter.UNIT_CLASS,
+                unit_of_measurement=UnitOfEnergy.KILO_WATT_HOUR,
+            ),
+            rows,
+        )
 
     async def _async_sum_before(self, statistic_id: str, before: int) -> float | None:
         """Return the sum of a statistic's newest hour before ``before``, if any."""

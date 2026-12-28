@@ -1,0 +1,503 @@
+# Software Design Document (SDD)
+
+**Project:** Austria Smartmeter for Home Assistant  
+**Integration domain:** `asm`  
+**Version:** `1.5.0`  
+**Status:** Released  
+**Last updated:** 2026-12-29
+
+This document specifies how the integration is built: modules, data models, provider
+contracts, reading shapes, statistics, entities, flows, and tests. Read the
+[Architecture Concept Document (ACD)](ACD.md) first for the architectural rationale.
+
+---
+
+## 1. Module inventory
+
+| Module | Responsibility | Depends on |
+|--------|----------------|------------|
+| `custom_components/asm/__init__.py` | Config entry setup/unload, coordinator creation, platform forwarding, update listener, device removal guard | `const`, `coordinator`, `homeassistant.*` |
+| `custom_components/asm/const.py` | Domain, provider IDs/names, option keys, defaults, OBIS names, scan interval constants | `homeassistant.const` |
+| `custom_components/asm/config_flow.py` | Shared provider-choice and credentials steps, unique-ID handling, options flow dispatch | `flows`, `api.errors`, `const` |
+| `custom_components/asm/coordinator.py` | Poll orchestration, client lock, error mapping, rate-limit pause, statistics scheduling, settle refresh | `api.client`, `api.errors`, `interval`, `statistics` |
+| `custom_components/asm/sensor.py` | Entity generation, main/statistics/diagnostic/timestamp sensors, device info, unit/device-class/state-class mapping | `coordinator`, `const`, `homeassistant.components.sensor` |
+| `custom_components/asm/statistics.py` | External long-term statistics for interval readings and billed gas periods | recorder statistics APIs, `api.errors`, `const` |
+| `custom_components/asm/interval.py` | Scan interval resolution in minutes or seconds, legacy compatibility, options field builder | `const`, HA config validation |
+| `custom_components/asm/diagnostics.py` | Redacted config-entry diagnostics | HA diagnostics, `const` |
+| `custom_components/asm/flows/base.py` | `ProviderFlow`, `ApiKeyProviderFlow`, shared credential/options behaviours | HA config flow, `api.client`, `api.base` |
+| `custom_components/asm/flows/__init__.py` | Registers provider flows, config-flow mixins and options-flow mixins | provider flow modules |
+| `custom_components/asm/flows/<provider>.py` | Provider-specific credentials, extra steps, entry data, checks and options | `flows.base`, provider clients |
+| `custom_components/asm/api/base.py` | `SmartmeterClient` abstract interface | stdlib |
+| `custom_components/asm/api/client.py` | `get_client(provider, data)` factory | provider clients, `const` |
+| `custom_components/asm/api/errors.py` | Exception hierarchy | stdlib |
+| `custom_components/asm/api/constants.py` | Wiener Netze legacy constants/enums | stdlib |
+| `custom_components/asm/api/dsmr_versions.py` | DSMR version/label/serial-setting tables | stdlib only |
+| `custom_components/asm/api/client_*.py` | Provider-specific adapters | `base`, `errors`, stdlib, provider dependencies |
+| `custom_components/asm/manifest.json` | Integration metadata, requirements and version | — |
+| `custom_components/asm/strings.json`, `translations/*.json` | Config/options UI text in English, German, Spanish, French, Italian | — |
+| `docs/ACD.md`, `docs/SDD.md` | Architecture and design documentation | — |
+| `tests/` | Client, flow, interval, statistics and gas regression tests | pytest, HA test harness |
+
+---
+
+## 2. Configuration data model
+
+### 2.1 Config entry
+
+`AustriaSmartMeterConfigFlow.VERSION = 1`. There is no migration currently; existing
+entries from 1.2.2 and later load with the same data/options shape.
+
+Every entry has:
+
+* `data["provider"]` — one of the provider IDs in `const.PROVIDERS`.
+* Provider-specific credentials/connection fields.
+* Optional provider-specific data written during setup.
+* `options` — user-editable values; merged over `data` when constructing the client
+  (`{**entry.data, **entry.options}`), so options win.
+
+### 2.2 Provider IDs and entry fields
+
+| Provider | ID | Credentials / identity | Additional data | Unique ID |
+|----------|----|------------------------|-----------------|-----------|
+| Wiener Netze | `wiener_netze` | username, password | — | `wiener_netze_<username lower>` |
+| Netz Niederösterreich (EVN) | `netz_noe` | username, password | — | `netz_noe_<username lower>` |
+| energiedaten.at | `energiedaten_at` | api_key | — | `energiedaten_at_<sha256(key)[:16]>` |
+| energyLIVE | `energylive` | api_key | — | `energylive_<sha256(key)[:16]>` |
+| DSMR / P1 | `dsmr` | port | dsmr_version, encryption_key, baudrate | `dsmr_<sha256(port)[:16]>` |
+| aWATTar | `awattar` | market_area (`at`/`de`) | — | `awattar_<market_area>` |
+| Selectra | `selectra` | token, country_code, postcode | inputs, offer_label | `selectra_<sha256(token)[:16]>` |
+| Salzburg Netz | `salzburgnetz` | api_key, gpnr | metering_points | `salzburgnetz_<gpnr lower>` |
+| E-Werk Gösting | `ewerk_goesting` | username, password | — | `ewerk_goesting_<username lower>` |
+| Stadtwerke Amstetten | `stadtwerke_amstetten` | username, password | — | `stadtwerke_amstetten_<username lower>` |
+
+`PROVIDER_STROMNETZ_GRAZ` is reserved in `const.py` but not in `PROVIDERS`, not registered
+in `PROVIDER_FLOWS` and not selectable.
+
+### 2.3 Options
+
+| Key | Used by | Meaning | Default / range |
+|-----|---------|---------|-----------------|
+| `scan_interval` | Non-live providers | Poll interval in minutes | Default 360, min 60 |
+| `scan_interval_seconds` | energyLIVE, DSMR | Poll interval in seconds | Default 360 min until set, min 10 s |
+| `metering_points` | Salzburg Netz | Comma-separated selected metering point/facility identifiers | Discovered active points when empty/absent |
+| `reread_days` | Salzburg Netz | Days re-read on each poll to correct late values | Default 3, range 2–14 |
+| `history` | Salzburg Netz | First-import history depth | `none`, `month`, `year` (default), `maximum` |
+
+The minutes and seconds keys are intentionally separate. A live provider entry that stored
+`scan_interval` before seconds support existed keeps polling at that minute value until the
+user saves a seconds value; the interval is never reinterpreted across units.
+
+Salzburg `input` fields:
+
+* `metering_points` accepts 33-character `AT…` metering points or 10-digit `003…` facility
+  numbers, separated by commas; values are normalised to uppercase and deduplicated.
+* `history` values map to first-import start:
+  * `none` → re-read window only;
+  * `month` → previous calendar month (clamped to the shorter month);
+  * `year` → one year back plus one day;
+  * `maximum` → three years back plus one day (API maximum).
+* `reread_days` is coerced through `limit_reread_days()` (clamped to 2–14).
+
+---
+
+## 3. Client abstraction
+
+### 3.1 `SmartmeterClient` interface
+
+`api/base.py` defines an abstract base class with:
+
+| Method | Contract |
+|--------|----------|
+| `login()` | Establish/validate the session or API key. Raises `SmartmeterLoginError` for rejected credentials, `SmartmeterConnectionError`/`SmartmeterQueryError` for other failures. |
+| `is_logged_in() -> bool` | Whether the current session/key is valid. |
+| `is_login_expired() -> bool` | Whether the coordinator should log in before the next poll. |
+| `zaehlpunkte() -> list[dict]` | Return meter records wrapped as `[{"zaehlpunkte": [...]}]`; each item carries `zaehlpunktnummer` and provider metadata. |
+| `consumptions() -> list[dict]` | Optional ready-made daily/period statistics; defaults to `[]`. |
+| `historical_data(zaehlpunktnummer, date_from=None, date_until=None) -> list[dict]` | Read current/historical readings for one metering point. |
+
+`history_months_per_read` defaults to 1; Salzburg sets 3.
+
+### 3.2 Client factory
+
+`api/client.py:get_client(provider, data)` dispatches to:
+
+* `NetzNoeClient`, `EwerkGoestingClient`, `StadtwerkeAmstettenClient` — username/password
+  portal clients;
+* `EnergyliveClient`, `EnergiedatenAtClient` — API-key clients;
+* `AwattarClient` — market-area client;
+* `SelectraClient` — token + qualified inputs/label;
+* `SalzburgNetzClient` — API key + GPNR + metering points + re-read/history settings;
+* `DsmrClient` — imported lazily inside the function; port, DSMR version, key, baud rate;
+* fallback `WienerNetzeClient` for unknown/default providers.
+
+### 3.3 Error hierarchy
+
+```
+SmartmeterError
+├── SmartmeterConnectionError
+├── SmartmeterLoginError
+├── SmartmeterQueryError
+│   └── SmartmeterNotFoundError
+└── SmartmeterRateLimitError(retry_after: float | None)
+```
+
+Coordinator mapping:
+
+* `SmartmeterRateLimitError` → pause interval, raise `UpdateFailed`;
+* `SmartmeterLoginError` → raise `ConfigEntryAuthFailed`;
+* other `SmartmeterError` → raise `UpdateFailed`;
+* unexpected exceptions → log traceback, raise `UpdateFailed`.
+
+---
+
+## 4. Provider adapter contracts
+
+| Adapter | Source and transport | Reading output | Caching / limits / special behaviour |
+|---------|----------------------|----------------|--------------------------------------|
+| `WienerNetzeClient` | Smart Meter Portal web session/API (OAuth/PKCE-style login; legacy `constants.py`) | Cumulative `1-1:1.8.0`/`1-1:2.8.0` meter readings in Wh; optional ready-made consumption stats | Session login; historical API queries by metering point |
+| `NetzNoeClient` | `/orchestration` ASP.NET JSON login + session cookie; `ConsumptionRecord/Day` | Daily consumption (`wertetyp=DAY`) in Wh; energy-community total, grid leftover and self-coverage readings | Never requests current day; handles empty login body; `context=2` on metering point requests; sums own community record only |
+| `EnergiedatenAtClient` | REST API key (`smart-meters:read`, `data:read`) | Daily aggregated consumption/feed-in from 15-minute values (`DAY`, Wh) | Reads 7-day window with `from`/`to`/`order=asc`; paginates cursor; prefers `G.01` over `P.01`; client-side OBIS filtering; Vienna day boundaries; attributes `day`, `period_from`, `period_to`, `source_obis_code` |
+| `EnergyliveClient` | `X-API-KEY`; `/devices`, `/devices/{id}`, `/measurements`, `/measurements/latest` | Cumulative meter readings (`METER_READ`, Wh) and instantaneous power (W) | Device/detail/measurement caches for six hours; 404 clears cache; gateways without electrical registers skipped; 403 with rate-limit hints mapped to rate limit |
+| `DsmrClient` | Local serial port or `socket://` via `dsmr-parser`/`serialx` | Cumulative `1.8.0`/`2.8.0` in Wh; `1.7.0`/`2.7.0` in W | Lazy import; version-specific baud/framing from `dsmr_versions.py`; encrypted telegram key; M-Bus gas/water not exposed; exclusive port use |
+| `AwattarClient` | Public `GET /v1/marketdata` for `at`/`de` | Current hourly price in ct/kWh; attributes for next hour/min/max/avg and raw value | One response serves all price readings; fair-use cache; no credentials; negative prices preserved |
+| `SelectraClient` | Bearer token; qualification questionnaire + `/planning/prices` | Tariff price in ct/kWh with next band and period attributes; feed-in price | Plan cached until `next_update`; quota headers parsed; expired plan still served with `plan_expired`; questionnaire driven by flow |
+| `SalzburgNetzClient` | POST-only Bearer API; GPNR + optional ZP/AB/BIS/FORMAT | Electricity: 15-minute profile readings (`QUARTER_HOUR`, Wh), interval statistics. Gas: yearly m³ meter reading + billed periods | Checkbox metering points, tolerant JSON/field lookup, daily caches, per-point/category throttles, login/key checks once/day, three-year history floor, gas routing described below |
+| `EwerkGoestingClient` / `StadtwerkeAmstettenClient` | mein-portal.at Next.js RSC login and pages; action-ID discovery | Latest settled day consumption/production in Wh; 15-minute interval statistics for long-term history | RSC `Next-Action` login, session cookie refresh, assets discovery, 30-day QH windows, `settles_at` at 12:00 next day, 12:05 refresh, history from contract start |
+
+### 4.1 Salzburg Netz gas extension (1.5.0)
+
+* **Detection:** `_is_gas_metering_point(identifier, info)` is true when a 33-character
+  metering point does not start with `AT004000`, or when known contract rows have
+  `Sparte: Gas` and no `Strom`. Gas devices receive `GAS_DEVICE_MODEL`.
+* **Routing:** `historical_data()` sends gas identifiers to `_meter_readings()` instead of
+  the load-profile path. `profile_eg`/`profile` are never called for gas.
+* **Requests:** `/readings` and `/consumption` use `self._body()` with `GPNR` and `FORMAT`
+  only (no `ZP`). Each request's records are cached per calendar day per client; multiple
+  gas points share the cached customer-wide rows.
+* **Readings parsing:** `_gas_readings()` filters by `Zählpunkt`, parses `Ablesedatum`,
+  `Zählerstand`, `Maßeinheit` (`m³`/`M3`), and `Gerätenummer`, sorts by timestamp with
+  high-to-low tie-break for same-day meter replacement, computes
+  `consumption_since_previous_m3` only for the same meter and non-decreasing value, and
+  returns `obisCode="7-0:3.0.0"`, `name="Gas Meter Reading"`, `wertetyp="METER_READ"`,
+  `einheit="m³"`.
+* **Billed periods:** `_billed_periods()` filters by `Zählpunkt` and normalized
+  `Art_der_Energiedaten` starting with `Gesamtverbrauch`, requires start/end dates, numeric
+  value and kWh unit, deduplicates identical periods and sorts oldest first.
+* **Attachment:** `_with_billed_energy()` puts the latest bill on the meter reading
+  (`billed_energy_kwh`, `billed_from`, `billed_until`, `billed_kwh_per_day`, and
+  `kwh_per_m3` only if the bill end equals the newest reading date), then appends a
+  statistic-only reading without `obisCode` carrying `statistic_id =
+  asm:<metering point>_gas_energy`, `statistic_name = "<name> Gas Consumption (<zp>)"`,
+  and `billed_periods`.
+* **Failure handling:** `/readings` errors propagate (coordinator logs a historical-data
+  warning). `/consumption` errors are caught and logged; the meter reading remains usable.
+  Login errors are re-raised. No-usable-data warnings log response field names only, not
+  values.
+
+---
+
+## 5. Normalised coordinator data and reading contract
+
+### 5.1 Coordinator snapshot
+
+`coordinator.data` maps metering point/facility ID to:
+
+```python
+{
+    "info": {
+        # provider metadata, e.g.
+        "zaehlpunktnummer": "AT...",
+        "zaehlpunktName": "...",
+        "zaehlpunktAnlagentyp": "...",
+        "verbrauchsstelle": {...},
+        "vertraege": [...],          # Salzburg discovered contracts
+        "geschaeftspartner": "...",
+        "gpnr": "...",
+        "device_model": "...",
+        "geraetNumber": "...",
+        # provider-specific fields (market area, device serial, ...)
+    },
+    "readings": [reading, ...],
+    "stats": {
+        # provider ready-made statistics, e.g. consumptionYesterday
+    },
+}
+```
+
+Provider `zaehlpunkte()` may return several contract groups; the coordinator flattens all
+`zaehlpunkte` lists into this mapping.
+
+### 5.2 Reading dictionary
+
+A reading is a dictionary with:
+
+| Key | Type | Meaning |
+|-----|------|---------|
+| `obisCode` | str | Register identifier (for example `1-1:1.9.0`, `7-0:3.0.0`); absent for statistic-only readings |
+| `name` | str | Human-readable sensor/statistic name |
+| `wertetyp` | str | `METER_READ`, `DAY`, `QUARTER_HOUR`, or provider-specific period type |
+| `einheit` | str | Normalised unit: `Wh`, `W`, `m³`, `ct/kWh`, etc. |
+| `messwerte` | list[dict] | Values, usually with `zeitpunkt` (ISO timestamp) and `messwert`; may carry `status`, `day_total_wh`, `source_unit`, `meter_number`, `consumption_since_previous_m3` |
+| `interval_minutes` | int | Interval width for statistics (typically 15) |
+| `source_format` | str | Optional API response format metadata |
+| `data_until` | ISO str | Optional newest data boundary for diagnostic timestamps |
+| `settles_at` | ISO str | Optional moment held-back values become final |
+| `held_back` | any | Optional held-back value markers |
+| `statistic_id` | str | External long-term statistic ID; when present the entity gets no state class |
+| `statistic_name` | str | Display name for statistic metadata |
+| `history_start` | ISO date | First day from which first import reads history |
+| `intervals` | list[dict] | `{"start": ISO, "wh": float, "status": ...}` for interval statistics |
+| `billed_periods` | list[dict] | `{"from": ISO date, "until": ISO date, "kwh": float}` for gas statistics |
+| `error` | str | Optional per-reading error marker for importer |
+
+For gas, the meter reading has `obisCode=7-0:3.0.0` and no `statistic_id`; the billed
+reading has `statistic_id`/`statistic_name`/`billed_periods` and no `obisCode`.
+
+---
+
+## 6. Coordinator lifecycle
+
+1. **Creation:** `AustriaSmartMeterCoordinator(hass, entry)` builds the client, a
+   `StatisticsImporter` with `_async_read_history`, `asyncio.Lock`, and `_base_interval`
+   from `interval.scan_interval_seconds(entry)`.
+2. **First refresh:** `async_setup_entry` calls `async_config_entry_first_refresh()` before
+   forwarding the sensor platform, so entities start with data.
+3. **Update:** `_async_update_data` holds `_client_lock`, calls `_async_read_portal`, maps
+   errors, resets or pauses interval, starts statistics import in background, schedules a
+   settle refresh, and returns the snapshot.
+4. **Shutdown:** `async_shutdown` marks `_shut_down`, cancels settle refresh, and prevents
+   new background imports.
+5. **Options change:** an update listener reloads the config entry.
+6. **Device removal:** `async_remove_config_entry_device` allows deletion only if the
+   device identifier is no longer present in the coordinator's data.
+
+---
+
+## 7. Statistics importer
+
+### 7.1 Entry and selection
+
+`statistic_readings(data)` yields `(zaehlpunkt, reading)` for every reading with a
+`statistic_id` and either an `intervals` list or a `billed_periods` list. The coordinator
+starts `StatisticsImporter.async_import(data)` only if the recorder is loaded and no
+import is already running.
+
+### 7.2 Interval statistics
+
+* `interval_minutes` determines intervals per hour (`60 // minutes`, requiring an exact
+  divisor ≤ 60).
+* `complete_hours()` sums intervals by UTC hour and accepts an hour only with exactly
+  `per_hour` distinct starts.
+* `plan_hours()` skips missing/incomplete hours only after `GAP_LIMIT` (7 days) from the
+  newest complete hour and reports gaps.
+* First import starts at `history_start` (clamped to 3 years back) and reads in chunks of
+  `history_months_per_read` months (3 for Salzburg, 1 for others). Empty leading months
+  are remembered during the loaded session so a refused import resumes after them.
+* `plan_corrections()` compares poll values with stored hours and rewrites from the earliest
+  stale/missing hour to the last imported hour with running sums continuing from the stored
+  prior total.
+* Writing uses `async_add_external_statistics` with metadata: source `asm`, unit kWh,
+  `EnergyConverter.UNIT_CLASS`, `has_sum=True`, `mean_type=StatisticMeanType.NONE`, name
+  `statistic_name`. Rows are written in month batches to yield to the event loop.
+* `statistic_id` must pass `valid_statistic_id()` and start with `asm:`.
+
+### 7.3 Billed gas statistics
+
+`_async_import_billed(reading)` handles `billed_periods` readings:
+
+1. Validate `statistic_id` and `statistic_name`.
+2. Read existing hourly rows from epoch via `statistics_during_period`.
+3. Reconstruct prior energy per hour from differences between stored running `sum` values.
+4. Merge the poll's periods into that map:
+   * each period books `kwh` at 12:00 Vienna on its `until` date;
+   * additional periods ending on the same day book subsequent hours;
+   * invalid periods (bad date, non-finite kWh) are skipped.
+5. Sort all timestamps, recompute cumulative `state` and `sum` in kWh, and call
+   `async_add_external_statistics` with unit kWh and `has_sum=True`.
+
+Merging preserves old stored periods when the API stops listing them; repeated polls are
+idempotent; corrected kWh values replace the period's energy and recompute later sums.
+
+---
+
+## 8. Sensor platform
+
+### 8.1 Entity generation
+
+For each metering point, `_entities(coordinator)` creates:
+
+* **Main sensors** (`AustriaSmartMeterSensor`) for every reading containing `obisCode`.
+* **DataUntil** diagnostic if any reading contains `data_until` (one per metering point).
+* **Diagnostic sensors** (`AustriaSmartMeterDiagnostic`) for supplied metadata keys:
+  * `zaehlpunktnummer` → *Metering Point ID*
+  * `geschaeftspartner` → *Customer ID*
+  * `isSmartMeterMarketReady` → *Market Ready*
+  * `isActive` → *Contract Active*
+  * `smartMeterType` → *Smart Meter Type*
+  * `showConsumption` → *Consumption Visible*
+  * `anlage.typ` → *Facility Type*
+  * `verbrauchsstelle` → *Address* plus street/number/stair/door/postal code/city/longitude/latitude where present.
+* **Statistic sensors** (`AustriaSmartMeterStatistic`) for `consumptionYesterday` and
+  `consumptionDayBeforeYesterday` in `stats`.
+
+Entities are added lazily when a later poll brings new readings (listener re-runs
+`_entities` and tracks already-added unique IDs).
+
+### 8.2 Unit, device class and state class rules
+
+`AustriaSmartMeterSensor.__init__`:
+
+| Condition | Device class | Unit | State class |
+|-----------|--------------|------|-------------|
+| `einheit == "W"` | `POWER` | W | `MEASUREMENT` |
+| `einheit == "m³"` | `GAS` | `m³` (`UnitOfVolume.CUBIC_METERS`) | `None` (billed gas statistic is the dashboard source) |
+| known energy OBIS or unit `kWh`/`Wh` | `ENERGY` | Wh | `TOTAL` for `DAY`/`CONSUMPTION`/`QUARTER_HOUR`; otherwise `TOTAL_INCREASING` |
+| any other unit (e.g. `ct/kWh`) | none | original unit | `MEASUREMENT` |
+| reading has `statistic_id` | unchanged | unchanged | forced to `None` (external statistics avoid duplicate entity statistics) |
+
+Names use the display name from `info["zaehlpunktName"]` (fallback `Smart Meter`) plus the
+reading name or `OBIS_NAMES` mapping. Unique IDs:
+
+* main sensor: `{zaehlpunkt}_{obisCode}`
+* diagnostic: `{zaehlpunkt}_diag_{key}`
+* data-until: `{zaehlpunkt}_data_until`
+* statistic: `{zaehlpunkt}_stat_{key_id}`
+
+### 8.3 Attributes
+
+Main sensor attributes include `zaehlpunkt`, `obis_code`, `raw_unit`, optional
+`statistic_id`/`history_start`, `data_until`, `held_back`, `settles_at`, gas bill fields
+(`billed_energy_kwh`, `billed_from`, `billed_until`, `billed_kwh_per_day`, `kwh_per_m3`),
+flattened metadata, `last_reading_date`, `validation_status`, and `latest_<key>` for the
+latest reading entry (skipping internal fields).
+
+Gas sensor attributes therefore include `latest_consumption_since_previous_m3` and
+`latest_meter_number` via the latest-entry loop.
+
+### 8.4 Gas meter reading entity
+
+For Salzburg gas points the main sensor is named `<device> Gas Meter Reading` with unique
+ID `{zaehlpunkt}_7-0:3.0.0`, state value latest m³ reading, no `state_class`, and device
+model `Salzburg Netz gas meter (meter readings)`.
+
+---
+
+## 9. Config and options flow
+
+### 9.1 Shared config flow
+
+`AustriaSmartMeterConfigFlow`:
+
+1. `async_step_user` — select provider from `PROVIDERS`.
+2. `async_step_credentials` — delegate schema/entry data to the provider's `ProviderFlow`;
+   `async_submit_credentials` may intercept (Selectra questionnaire); compute unique ID,
+   abort if already configured, check credentials via `async_check`, map errors
+   (`invalid_auth`, `cannot_connect`/`cannot_connect_local`, `unknown`), then let
+   `async_checked` continue (default: create entry; Salzburg: metering-point step).
+3. Options flow `async_step_init` delegates to the provider's `async_options`.
+
+`ProviderFlow` defaults provide username/password credentials, entry data
+`{**user_input, provider}`, unique ID `provider_<identifier.lower()>`, login+`zaehlpunkte`
+check, and scan-interval-only options. `ApiKeyProviderFlow` uses a single API-key field,
+hashes the key for the unique ID and masks the entry label.
+
+### 9.2 Provider-specific flows
+
+* **Wiener Netze / Netz Niederösterreich / mein-portal providers** — defaults.
+* **energiedaten.at / energyLIVE** — `ApiKeyProviderFlow`.
+* **aWATTar** — market-area dropdown; entry label is market name.
+* **DSMR** — port, version dropdown (`VERSION_LABELS`), optional encryption key, baud rate
+  (`AUTO_BAUDRATE` or common rates); hashed unique ID; connection error key
+  `cannot_connect_local`.
+* **Selectra** — token/country/postcode, then questionnaire loop; `inputs` and
+  `offer_label` stored with entry; token hashed in unique ID.
+* **Salzburg Netz** — API key + GPNR; `async_check` logs in and returns
+  `describe_metering_points()`. `SalzburgNetzConfigFlowMixin` renders discovered metering
+  points as checkboxes with labels from API metadata (energy, facility type, product,
+  address, meters, contract period; ended contracts last/unticked), plus `reread_days` and
+  `history` settings. If none are listed, manual comma-separated entry is validated with
+  `invalid_metering_points`. `SalzburgNetzOptionsFlowMixin` exposes loaded-entry checkboxes
+  without a request, settings, and scan interval; manual text fallback when unloaded.
+  Gas and electricity metering points are both accepted.
+
+### 9.3 Error keys
+
+* `invalid_auth`, `cannot_connect`, `cannot_connect_local`, `unknown`, `no_contracts`.
+* `invalid_metering_points`, `no_metering_points`, `metering_points_not_listed`,
+  `customer_number_refused` (Salzburg).
+* Selectra qualification-specific errors are defined in its flow/texts.
+
+Translations live in `strings.json` and `translations/{en,de,es,fr,it}.json`; English
+`translations/en.json` must match `strings.json`.
+
+---
+
+## 10. Diagnostics and privacy
+
+`diagnostics.py` returns:
+
+```python
+{
+    "entry": {
+        "title": entry.title,
+        "data": async_redact_data(entry.data, TO_REDACT),
+        "options": async_redact_data(entry.options, TO_REDACT),
+    },
+    "provider": coordinator.provider,
+    "last_update_success": coordinator.last_update_success,
+    "meters": coordinator.data,
+}
+```
+
+`TO_REDACT = {api_key, encryption_key, password, token, username}`. Entry titles never
+contain credentials. Log messages mask secrets and gas warnings name response fields
+only.
+
+---
+
+## 11. Testing
+
+Test files (pytest, `pytest-homeassistant-custom-component`):
+
+| File | Focus |
+|------|-------|
+| `test_config_flow_providers.py` | Provider list/flows, unique IDs, scan interval options, DSMR flow, Selectra helper, provider registration |
+| `test_scan_interval.py` | Minutes/seconds interval compatibility and options forms |
+| `test_dsmr_client.py` | Serial settings per DSMR version, framing, error message |
+| `test_energylive_client.py` | Device discovery/cache, measurement parsing, rate-limit handling |
+| `test_noe_client.py` | Login edge cases, daily consumption, energy-community split |
+| `test_salzburgnetz_client.py` | Metering point discovery, profiles, caching, history start, API date limits |
+| `test_salzburgnetz_limits.py` | Throttle pauses, 429 handling, failed listing retry, equipment details |
+| `test_salzburgnetz_flow.py` | Setup/options checkboxes, labels, validation, device removal, translations |
+| `test_salzburgnetz_earlier_entries.py` | Backward compatibility of 1.2.2 entries |
+| `test_salzburgnetz_gas.py` | Gas detection/routing, readings/bills parsing, caching, gas sensor, recorder-backed billed statistics |
+| `test_statistics_history.py` | History read chunking, empty/refused months, statistic billing acceptance |
+
+Commands:
+
+```bash
+python -m venv .venv
+.venv/bin/pip install -r requirements_test.txt
+.venv/bin/python -m pytest
+```
+
+The HA test harness imports Unix-only modules; full suite runs under Linux/WSL. On
+Windows, individual client tests that avoid HA fixtures can run with
+`--noconftest -p no:homeassistant`; the HA-dependent suite requires compatibility stubs.
+At release 1.5.0 the suite contains 170 tests and passes.
+
+---
+
+## 12. Release and versioning
+
+* The version lives in `custom_components/asm/manifest.json`; release 1.5.0 sets
+  `"version": "1.5.0"`.
+* `CHANGELOG.md` follows Keep a Changelog and Semantic Versioning; the 1.5.0 entry
+  records the Salzburg Netz gas support (issue #19) and the new documentation set.
+* Release tags use the bare version (`1.5.0`) like previous releases; GitHub releases are
+  created from the tag with release notes derived from the changelog.
+* Documentation files to keep in sync for a release:
+  * `README.md` — interactive user guide with topic jump links.
+  * `info.md` — short Marketplace/HACS summary.
+  * `docs/ACD.md` and `docs/SDD.md` — architecture and software design.
+  * `CHANGELOG.md` — user-visible changes and release date.

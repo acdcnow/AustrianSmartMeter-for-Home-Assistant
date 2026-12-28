@@ -6,6 +6,21 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 The current line requires **Home Assistant 2026.9** or newer.
 
+## [1.5.0] - 2026-12-29
+
+### Added
+
+* **Salzburg Netz gas metering points (issue #19).** Gas metering points (`AT900…`) are
+  no longer sent to the electricity load-profile endpoints, which refused them with HTTP
+  400. The integration reads the customer-wide `readings` and `consumption` categories once
+  a day, filters rows by metering point, exposes a **Gas Meter Reading** sensor in m³ with
+  the latest bill as attributes, and imports every billed gas period in kWh as the
+  long-term statistic `asm:<metering point>_gas_energy` (Gas Consumption) for the Energy
+  dashboard.
+* **Documentation set.** New interactive README with topic navigation, refreshed
+  `info.md`, and new [Architecture Concept Document](docs/ACD.md) and
+  [Software Design Document](docs/SDD.md).
+
 ## [1.4.0] - 2026-12-04
 
 ### Added

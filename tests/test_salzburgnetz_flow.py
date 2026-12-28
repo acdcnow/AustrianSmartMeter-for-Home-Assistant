@@ -20,6 +20,7 @@ from custom_components.asm.coordinator import AustriaSmartMeterCoordinator
 
 OWN = "AT0040000000000000000000000000001"
 OTHER = "AT0040000000000000000000000000002"
+GAS = "AT9000000000000000000000000000004"
 CREDENTIALS = {"api_key": "key", "gpnr": "10000000"}
 SETTINGS = {"reread_days": 5, "history": "none"}
 DESCRIBED = {
@@ -83,6 +84,32 @@ async def test_setup_offers_checkboxes_with_labels(hass: HomeAssistant) -> None:
     assert result["title"] == "Salzburg Netz (10000000)"
     assert result["data"] == {"provider": "salzburgnetz", **CREDENTIALS, "metering_points": OWN, **SETTINGS}
     assert isinstance(result["data"]["reread_days"], int)
+
+
+async def test_setup_offers_and_ticks_a_gas_metering_point(hass: HomeAssistant) -> None:
+    """A gas metering point stays selectable and is stored like an electricity point."""
+    gas = {GAS: {"zaehlpunktnummer": GAS, "vertraege": [{"sparte": "Gas"}]}}
+    result = await _to_settings(hass, described=gas)
+    key, selector = _fields(result)["metering_points"]
+    assert key.default() == [GAS]
+    assert [option["value"] for option in selector.config["options"]] == [GAS]
+    with patch("custom_components.asm.async_setup_entry", return_value=True):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"metering_points": [GAS], **SETTINGS}
+        )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"]["metering_points"] == GAS
+
+
+async def test_setup_accepts_a_manually_entered_gas_metering_point(hass: HomeAssistant) -> None:
+    """A 33-character AT900 metering point passes the manual-entry check."""
+    result = await _to_settings(hass, described={})
+    with patch("custom_components.asm.async_setup_entry", return_value=True):
+        result = await hass.config_entries.flow.async_configure(
+            result["flow_id"], {"metering_points": GAS, **SETTINGS}
+        )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["data"]["metering_points"] == GAS
 
 
 async def test_setup_needs_one_metering_point(hass: HomeAssistant) -> None:

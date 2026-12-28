@@ -105,6 +105,12 @@ async def test_an_empty_recent_month_is_read_again(recorder_mock: Recorder, hass
     assert history.firsts == [date(2026, 11, 1)]
 
 
+def test_statistic_readings_accept_billed_periods() -> None:
+    """A reading with billed periods belongs to the statistics import."""
+    reading = {"statistic_id": STATISTIC, "billed_periods": [{"from": "2025-10-01", "until": "2026-10-01", "kwh": 6400.0}]}
+    assert list(statistics.statistic_readings({POINT: {"readings": [reading]}})) == [(POINT, reading)]
+
+
 def test_runs_of_three_months() -> None:
     """Runs of three months start at the first day and end at the last one."""
     assert list(statistics._months(date(2025, 11, 10), date(2026, 11, 9), 3)) == [
