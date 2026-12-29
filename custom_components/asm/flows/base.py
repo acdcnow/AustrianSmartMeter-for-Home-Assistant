@@ -103,6 +103,24 @@ class ProviderFlow:
             return f"{self.provider}_{sha256(identifier.encode()).hexdigest()[:16]}"
         return f"{self.provider}_{identifier.lower()}"
 
+    def reauth_schema(self, existing: Mapping[str, Any]) -> vol.Schema:
+        """Return the form shown when re-authenticating an existing entry."""
+        return self.credentials_schema()
+
+    def reauth_data(
+        self, existing: Mapping[str, Any], user_input: Mapping[str, Any]
+    ) -> dict[str, Any]:
+        """Return the updated entry data after a successful re-authentication."""
+        _identifier, data = self.entry_data(user_input)
+        return {**existing, **data}
+
+    async def async_reauth_check(
+        self, hass: HomeAssistant, client: SmartmeterClient
+    ) -> Any:
+        """Validate new credentials for an existing entry."""
+        await hass.async_add_executor_job(client.login)
+        return True
+
     def client(self, data: Mapping[str, Any]) -> SmartmeterClient:
         """Return the provider's client for entry data."""
         return get_client(self.provider, data)

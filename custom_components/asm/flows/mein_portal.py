@@ -8,17 +8,20 @@ from urllib.parse import urlsplit
 import voluptuous as vol
 
 from homeassistant.const import CONF_PASSWORD, CONF_USERNAME
-from homeassistant.core import HomeAssistant
 
 from ..api.client_goesting import normalise_portal_host
 from ..const import CONF_PORTAL_HOST, PROVIDER_MEIN_PORTAL
-from .base import ProviderFlow
+from .regional import RegionalFlow
 
 
-class MeinPortalFlow(ProviderFlow):
+class MeinPortalFlow(RegionalFlow):
     """A mein-portal.at portal is selected by its address, then asks for the login."""
 
     provider = PROVIDER_MEIN_PORTAL
+    host_field = CONF_PORTAL_HOST
+
+    def normalise_host(self, value: Any) -> str:
+        return normalise_portal_host(value)
 
     def credentials_schema(self) -> vol.Schema:
         return vol.Schema(
@@ -52,6 +55,16 @@ class MeinPortalFlow(ProviderFlow):
     def entry_label(self, identifier: str) -> str:
         return identifier
 
-    async def async_check(self, hass: HomeAssistant, client: Any) -> Any:
-        await hass.async_add_executor_job(client.login)
-        return await hass.async_add_executor_job(client.zaehlpunkte)
+    def reauth_schema(self, existing: Mapping[str, Any]) -> vol.Schema:
+        return vol.Schema(
+            {
+                vol.Required(
+                    CONF_PORTAL_HOST,
+                    default=str(existing.get(CONF_PORTAL_HOST) or ""),
+                ): str,
+                vol.Required(
+                    CONF_USERNAME, default=str(existing.get(CONF_USERNAME) or "")
+                ): str,
+                vol.Required(CONF_PASSWORD): str,
+            }
+        )

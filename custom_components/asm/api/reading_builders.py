@@ -20,8 +20,95 @@ STATISTIC_SOURCE = "asm"
 INTERVAL_MINUTES = 15
 _QUARTER = timedelta(minutes=INTERVAL_MINUTES)
 
+# Settings shared by the regional portal clients: how many days a poll reads
+# again, and how far back the first statistics import reaches.
+HISTORY_NONE = "none"
+HISTORY_MONTH = "month"
+HISTORY_YEAR = "year"
+HISTORY_MAXIMUM = "maximum"
+HISTORY_CHOICES = (HISTORY_NONE, HISTORY_MONTH, HISTORY_YEAR, HISTORY_MAXIMUM)
+DEFAULT_HISTORY = HISTORY_YEAR
+DEFAULT_REREAD_DAYS = 4
+MIN_REREAD_DAYS = 2
+MAX_REREAD_DAYS = 14
+
 _VALID_STATUSES = {"VALID", "OK", "MEASURED"}
 _ESTIMATED_STATUSES = {"ESTIMATED", "CALCULATED", "ERROR", "STATUS_98"}
+
+
+def _years_before(day: date, years: int) -> date:
+    try:
+        return day.replace(year=day.year - years)
+    except ValueError:
+        return day.replace(year=day.year - years, day=28)
+
+
+def limit_reread_days(value: Any, default: int = DEFAULT_REREAD_DAYS) -> int:
+    """Return a valid re-read window in days."""
+    try:
+        days = int(value)
+    except (TypeError, ValueError):
+        days = default
+    return max(MIN_REREAD_DAYS, min(MAX_REREAD_DAYS, days))
+
+
+def month_before(day: date) -> date:
+    """Return the same day a month earlier, or the last day of a shorter month."""
+    last_of_previous = day.replace(day=1) - timedelta(days=1)
+    return last_of_previous.replace(day=min(day.day, last_of_previous.day))
+
+
+def history_start_for(
+    today: date,
+    history: str | None,
+    reread_days: Any,
+    latest: date | None = None,
+) -> date:
+    """Return the first day the first statistics import should reach.
+
+    ``latest`` is the portal's own history boundary. The result never lies
+    before it and never lies after the days a poll reads again, so those days
+    are always imported even with history ``none``.
+    """
+    days = limit_reread_days(reread_days)
+    window = today - timedelta(days=days)
+    if history == HISTORY_NONE:
+        start = window
+    elif history == HISTORY_MONTH:
+        start = month_before(today)
+    elif history == HISTORY_MAXIMUM:
+        start = latest if latest is not None else _years_before(today, 3)
+    else:
+        start = _years_before(today, 1)
+    if latest is not None:
+        start = max(start, min(latest, today))
+    return start
+
+
+def normalise_metering_points(value: Any) -> tuple[str, ...]:
+    """Return a configured metering-point selection as a normalised tuple.
+
+    A comma-separated string or a list is accepted; an empty selection means
+    every metering point of the account is read.
+    """
+    if isinstance(value, (list, tuple, set)):
+        parts = [str(item) for item in value]
+    else:
+        parts = str(value or "").split(",")
+    result: list[str] = []
+    for part in parts:
+        identifier = part.strip()
+        if identifier and identifier.upper() not in {item.upper() for item in result}:
+            result.append(identifier)
+    return tuple(result)
+
+
+def metering_point_selected(zaehlpunkt: str, selection: tuple[str, ...]) -> bool:
+    """Return whether a metering point is part of a configured selection."""
+    if not selection:
+        return True
+    wanted = str(zaehlpunkt).strip().upper()
+    return any(wanted == item.upper() for item in selection)
 
 
 def statistic_id(zaehlpunkt: str, register: str) -> str:

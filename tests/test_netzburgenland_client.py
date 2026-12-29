@@ -240,6 +240,18 @@ def test_expired_token_logs_in_again_once() -> None:
     assert client.session.get.call_count == 2
 
 
+def test_a_configured_metering_point_selection_filters_the_listing() -> None:
+    client = _client()
+    client.metering_points = ("AT0000000000000000000000000000000",)
+
+    assert client.zaehlpunkte() == []
+    assert set(client.describe_metering_points()) == {METER}
+
+    client.metering_points = (METER,)
+    listed = client.zaehlpunkte()
+    assert [info["zaehlpunktnummer"] for info in listed[0]["zaehlpunkte"]] == [METER]
+
+
 def test_unknown_metering_point_is_refused() -> None:
     client = _client()
 

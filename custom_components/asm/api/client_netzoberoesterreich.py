@@ -37,12 +37,18 @@ from .errors import (
     SmartmeterQueryError,
 )
 from .reading_builders import (
+    DEFAULT_HISTORY,
+    HISTORY_CHOICES,
     VIENNA,
     daily_reading,
     energy_to_wh,
+    history_start_for,
     interval_reading,
+    limit_reread_days,
     local_midnight,
+    metering_point_selected,
     normalize_status,
+    normalise_metering_points,
     parse_day,
     parse_timestamp,
 )
@@ -224,10 +230,21 @@ class NetzOberoesterreichClient(SmartmeterClient):
 
     history_months_per_read = 1
 
-    def __init__(self, username, password):
+    def __init__(
+        self,
+        username,
+        password,
+        *,
+        reread_days=None,
+        history=None,
+        metering_points=None,
+    ):
         super().__init__((username or "").strip(), password or "")
         self.session = requests.Session()
         self.session.headers.update({"User-Agent": USER_AGENT})
+        self.reread_days = limit_reread_days(reread_days, DEFAULT_REREAD_DAYS)
+        self.history = history if history in HISTORY_CHOICES else DEFAULT_HISTORY
+        self.metering_points = normalise_metering_points(metering_points)
         self._token: str | None = None
         self._token_exp = 0.0
         self._xsrf: str | None = None
@@ -593,11 +610,23 @@ class NetzOberoesterreichClient(SmartmeterClient):
         self._details = details
         return points
 
+    def describe_metering_points(self) -> dict[str, dict[str, Any]]:
+        """Return the cached metering points without making a request."""
+        return {
+            key: dict(value.get("info") or {})
+            for key, value in self._points.items()
+        }
+
     def zaehlpunkte(self) -> list[dict[str, Any]]:
         points = self._discover()
-        if not points:
-            return []
-        return [{"zaehlpunkte": [dict(info) for info in points]}]
+        selected = [
+            dict(info)
+            for info in points
+            if metering_point_selected(
+                str(info.get("zaehlpunktnummer") or ""), self.metering_points
+            )
+        ]
+        return [{"zaehlpunkte": selected}] if selected else []
 
     # --------------------------------------------------------------- readings
 
@@ -652,16 +681,18 @@ class NetzOberoesterreichClient(SmartmeterClient):
         first = parse_day(date_from) if date_from is not None else None
         last = parse_day(date_until) if date_until is not None else None
         if first is None and last is None:
-            first, last = today - timedelta(days=DEFAULT_REREAD_DAYS), today
+            first, last = today - timedelta(days=self.reread_days), today
         elif first is None:
-            first = last - timedelta(days=DEFAULT_REREAD_DAYS)
+            first = last - timedelta(days=self.reread_days)
         elif last is None:
             last = today
         if first > last:
             first, last = last, first
         if last > today:
             last = today
-        history_start = _years_before(today, HISTORY_YEARS)
+        history_start = history_start_for(
+            today, self.history, self.reread_days, _years_before(today, HISTORY_YEARS)
+        )
         if first < history_start:
             first = history_start
         if first > last:

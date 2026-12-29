@@ -2,10 +2,11 @@
 from __future__ import annotations
 
 from ..const import PROVIDER_NETZ_OBEROESTERREICH
-from .base import ProviderFlow
+from .regional import RegionalFlow
 
 
-class NetzOberoesterreichFlow(ProviderFlow):
+class NetzOberoesterreichFlow(RegionalFlow):
     """Netz Oberösterreich logs in to its eService portal with username and password."""
 
     provider = PROVIDER_NETZ_OBEROESTERREICH
+    default_reread_days = 7

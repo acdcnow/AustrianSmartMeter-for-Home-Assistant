@@ -10,6 +10,7 @@ from .base import ProviderFlow
 from .dsmr import DsmrFlow
 from .energiedaten import EnergiedatenFlow
 from .energylive import EnergyliveFlow
+from .enview_portal import EnviewPortalFlow
 from .ewerk_goesting import EwerkGoestingFlow
 from .linz_netz import LinzNetzFlow
 from .mein_portal import MeinPortalFlow
@@ -44,6 +45,7 @@ PROVIDER_FLOWS: dict[str, ProviderFlow] = {
         LinzNetzFlow(),
         NetzOberoesterreichFlow(),
         MeinPortalFlow(),
+        EnviewPortalFlow(),
     )
 }
 

@@ -3,7 +3,7 @@
 **Project:** Austria Smartmeter for Home Assistant  
 **Integration domain:** `asm`  
 **Repository:** `acdcnow/AustrianSmartMeter-for-Home-Assistant`  
-**Version:** `1.5.1-beta.1`  
+**Version:** `1.5.1-beta.2`  
 **Status:** Pre-release  
 **Last updated:** 2026-12-29
 
@@ -25,7 +25,7 @@ contracts and entity rules. The user-facing documentation is the
 Covered:
 
 * One Home Assistant integration (`asm`) that reads Austrian energy meter data through
-  fifteen configured provider adapters.
+  sixteen configured provider adapters.
 * Cloud portals and APIs, local DSMR/P1 customer interfaces, market-price feeds and tariff
   planning.
 * Normalisation into the integration reading contract, sensor entities, long-term
@@ -115,7 +115,7 @@ contracts:
 
 * **Grid-operator portals and APIs** — Wiener Netze, Netz Niederösterreich (EVN), Salzburg
   Netz, Stromnetz Graz, Netz Burgenland, LINZ NETZ, Netz Oberösterreich and small operators
-  on mein-portal.at.
+  on mein-portal.at or enVIEW portals.
 * **Data aggregators and platforms** — energiedaten.at, energyLIVE (smartENERGY), Selectra.
 * **Local meter interfaces** — DSMR/P1 serial or network readers.
 * **Market prices** — aWATTar (no meter; market data feed).
@@ -320,6 +320,23 @@ operator needs no new adapter. A portal redesign fails visibly with a query erro
 than writing wrong values; daily-only meters need 15-minute opt-in for the Energy
 dashboard.
 
+### DEC-13 — Re-authentication and configurable regional options
+
+**Context.** Portal passwords change, and removing an entry to re-enter credentials loses
+its entity IDs, options and history association. Regional accounts can contain several
+metering points and need a balance between fresh corrections and history depth.
+
+**Decision.** The shared config flow implements Home Assistant's re-authentication step.
+`ProviderFlow` exposes hooks for the re-auth schema, updating existing entry data and
+checking the new credentials; a successful re-auth updates the entry and reloads it while
+preserving options and statistics. `RegionalFlow` adds shared options for metering-point
+selection, re-read days, history depth and, for white-label providers, the portal address.
+The clients consume the same helpers from `api/reading_builders.py`.
+
+**Consequences.** Password changes keep entities and statistics; multi-meter accounts can
+hide unwanted points without deleting devices permanently; history imports stay bounded and
+portal-specific limits remain the upper bound.
+
 ---
 
 ## 6. Runtime architecture
@@ -417,6 +434,7 @@ provider-specific options (for example Salzburg `reread_days`/`history`) take ef
 | E-Werk Gösting | mein-portal.at Next.js login | Latest settled day + interval statistics | RSC payloads, action-ID discovery, 30-day request windows |
 | Stadtwerke Amstetten | Same mein-portal platform | Same as E-Werk Gösting | Thin subclass with provider branding/portal URL |
 | mein-portal.at (generic) | Same white-label platform, configurable host | Same as E-Werk Gösting | Host validation/normalisation in the flow; per-instance provider branding |
+| enVIEW portal (generic) | IDSpecto enVIEW API, configurable host | 15-minute/daily consumption and feed-in | Host validation/normalisation; reuses the Burgenland enVIEW client with operator branding |
 
 Detailed provider contracts and module-level data shapes are in the [SDD](SDD.md).
 
@@ -454,7 +472,7 @@ Detailed provider contracts and module-level data shapes are in the [SDD](SDD.md
 ### 8.4 Compatibility and maintainability
 
 * Home Assistant 2026.9 or newer; config entry version 1; manifest version
-  `1.5.1-beta.1` (pre-release).
+  `1.5.1-beta.2` (pre-release).
 * Provider flows and clients are separate modules; tests cover flows, intervals, clients,
   gas parsing/statistics, statistics history and mocked regional portal flows.
 * Documentation set: README (user), ACD (architecture), SDD (design), CHANGELOG (release
@@ -483,5 +501,5 @@ Detailed provider contracts and module-level data shapes are in the [SDD](SDD.md
 * [README](../README.md) — installation, provider setup, sensors, Energy dashboard and
   troubleshooting.
 * [CHANGELOG](../CHANGELOG.md) — release history, including 1.5.0 gas support and the
-  1.5.1-beta.1 provider additions.
+  1.5.1-beta.1/1.5.1-beta.2 provider and UX additions.
 * [info.md](../info.md) — short Marketplace/HACS summary.

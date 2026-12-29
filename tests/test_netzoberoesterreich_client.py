@@ -165,6 +165,18 @@ def test_discovery_reads_dashboard_and_pod_detail() -> None:
     )
 
 
+def test_a_configured_metering_point_selection_filters_the_listing() -> None:
+    client = _logged_in(_response(payload=_dashboard()), _response(payload=_pod_detail()))
+    client.metering_points = ("AT0000000000000000000000000000000",)
+
+    assert client.zaehlpunkte() == []
+    assert set(client.describe_metering_points()) == {MPAN}
+
+    client.metering_points = (MPAN,)
+    listed = client.zaehlpunkte()
+    assert [info["zaehlpunktnummer"] for info in listed[0]["zaehlpunkte"]] == [MPAN]
+
+
 def test_profile_values_become_intervals_with_a_statistic() -> None:
     day = datetime.now(VIENNA).date() - timedelta(days=2)
     first = local_midnight(day)

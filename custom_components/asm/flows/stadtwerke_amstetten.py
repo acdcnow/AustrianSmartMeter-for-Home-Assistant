@@ -7,10 +7,10 @@ provider needs.
 from __future__ import annotations
 
 from ..const import PROVIDER_STADTWERKE_AMSTETTEN
-from .base import ProviderFlow
+from .regional import RegionalFlow
 
 
-class StadtwerkeAmstettenFlow(ProviderFlow):
+class StadtwerkeAmstettenFlow(RegionalFlow):
     """Stadtwerke Amstetten logs in to its portal with user name and password."""
 
     provider = PROVIDER_STADTWERKE_AMSTETTEN

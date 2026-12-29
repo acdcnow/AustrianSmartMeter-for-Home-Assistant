@@ -87,6 +87,14 @@ from .errors import (
     SmartmeterLoginError,
     SmartmeterQueryError,
 )
+from .reading_builders import (
+    DEFAULT_HISTORY,
+    HISTORY_CHOICES,
+    history_start_for,
+    limit_reread_days,
+    metering_point_selected,
+    normalise_metering_points,
+)
 
 LOGGER = logging.getLogger(__name__)
 
@@ -488,13 +496,15 @@ def _as_day(value: Any) -> date:
     raise SmartmeterQueryError(f"Not a date: {value!r}.")
 
 
-def _period(date_from: Any, date_until: Any, today: date) -> tuple[date, date]:
-    """Return the days to read: the given ones, else the last DEFAULT_DAYS days."""
+def _period(
+    date_from: Any, date_until: Any, today: date, days: int = DEFAULT_DAYS
+) -> tuple[date, date]:
+    """Return the days to read: the given ones, else the last ``days`` days."""
     end = _as_day(date_until) if date_until is not None else today
     if date_from is not None:
         start = _as_day(date_from)
     else:
-        start = end - timedelta(days=DEFAULT_DAYS - 1)
+        start = end - timedelta(days=max(days, 1) - 1)
     return (start, end) if start <= end else (end, start)
 
 
@@ -802,8 +812,14 @@ class MeinPortalClient(SmartmeterClient):
         provider_name: str | None = None,
         grid_operator: str | None = None,
         device_model: str | None = None,
+        reread_days=None,
+        history=None,
+        metering_points=None,
     ):
         super().__init__((username or "").strip(), password or "")
+        self.reread_days = limit_reread_days(reread_days, DEFAULT_DAYS)
+        self.history = history if history in HISTORY_CHOICES else DEFAULT_HISTORY
+        self.metering_points = normalise_metering_points(metering_points)
         self.portal_host = normalise_portal_host(portal_host or self.PORTAL_HOST)
         self.portal_base = f"{self.portal_host}/bkp"
         self.login_url = f"{self.portal_base}/login"
@@ -1115,8 +1131,13 @@ class MeinPortalClient(SmartmeterClient):
             taken[zaehlpunkt] = anlage_id
             info = _anlage_info(asset, point, zaehlpunkt, self.DEVICE_MODEL, self.GRID_OPERATOR)
             anlagen.append((anlage_id, info))
+            today = _now().astimezone(VIENNA).date()
+            contract_start = _history_start(asset, point)
             described[zaehlpunkt] = (
-                info["zaehlpunktName"], _history_start(asset, point)
+                info["zaehlpunktName"],
+                history_start_for(
+                    today, self.history, self.reread_days, contract_start
+                ),
             )
 
         self._contracts.update(taken)
@@ -1170,12 +1191,25 @@ class MeinPortalClient(SmartmeterClient):
             )
         return anlage_id
 
+    def describe_metering_points(self) -> dict[str, dict[str, Any]]:
+        """Return the cached Anlagen without making a request."""
+        return {
+            str(info.get("zaehlpunktnummer") or ""): dict(info)
+            for _, info in (self._anlagen or [])
+            if info.get("zaehlpunktnummer")
+        }
+
     def zaehlpunkte(self) -> list[dict[str, Any]]:
-        """Return every Anlage of the account as a metering point ([] for none)."""
+        """Return the selected Anlagen of the account ([ ] for none)."""
         anlagen = self._discover()
-        if not anlagen:
-            return []
-        return [{"zaehlpunkte": [dict(info) for _, info in anlagen]}]
+        selected = [
+            dict(info)
+            for _, info in anlagen
+            if metering_point_selected(
+                str(info.get("zaehlpunktnummer") or ""), self.metering_points
+            )
+        ]
+        return [{"zaehlpunkte": selected}] if selected else []
 
     # ------------------------------------------------------------- readings
 
@@ -1362,7 +1396,9 @@ class MeinPortalClient(SmartmeterClient):
         zaehlpunkt = str(zaehlpunktnummer).strip()
         name, history_start = self._described.get(zaehlpunkt, (zaehlpunkt, None))
         now = _now()
-        start, end = _period(date_from, date_until, now.astimezone(VIENNA).date())
+        start, end = _period(
+            date_from, date_until, now.astimezone(VIENNA).date(), self.reread_days
+        )
         readings = _readings(
             self._period_values(anlage_id, start, end, now), zaehlpunkt, name,
             history_start, now,
@@ -1406,7 +1442,16 @@ class StadtwerkeAmstettenClient(MeinPortalClient):
 class GenericMeinPortalClient(MeinPortalClient):
     """Client for another small operator on a ``*.mein-portal.at`` portal."""
 
-    def __init__(self, username, password, portal_host: str):
+    def __init__(
+        self,
+        username,
+        password,
+        portal_host: str,
+        *,
+        reread_days=None,
+        history=None,
+        metering_points=None,
+    ):
         host = normalise_portal_host(portal_host)
         hostname = urlsplit(host).hostname or host
         name = hostname
@@ -1417,5 +1462,8 @@ class GenericMeinPortalClient(MeinPortalClient):
             provider_name=name,
             grid_operator=name,
             device_model=f"{name} 15-minute values",
+            reread_days=reread_days,
+            history=history,
+            metering_points=metering_points,
         )
 

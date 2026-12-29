@@ -6,7 +6,7 @@
 
 **Electricity, gas, prices and tariffs for your Home Assistant Energy dashboard.**
 
-[![Version](https://img.shields.io/badge/version-1.5.1--beta.1-orange?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.5.1--beta.2-orange?style=flat-square)](CHANGELOG.md)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.9%2B-41BDF5?style=flat-square)](https://www.home-assistant.io/)
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
 
@@ -14,12 +14,13 @@
 
 </div>
 
-> **Pre-release 1.5.1 beta 1 — more Austrian grid operators.** This pre-release adds
-> **Stromnetz Graz**, **Netz Burgenland**, **LINZ NETZ**, **Netz Oberösterreich** and a
-> configurable **mein-portal.at** option for other small grid operators, next to the
-> **Salzburg Netz gas metering** added in 1.5.0. See the
-> [supported providers](#topic-providers) and the
-> [1.5.1-beta.1 changelog](CHANGELOG.md).
+> **Pre-release 1.5.1 beta 2 — regional providers, re-authentication and options.** This
+> pre-release adds **Stromnetz Graz**, **Netz Burgenland**, **LINZ NETZ**,
+> **Netz Oberösterreich**, a configurable **mein-portal.at** option and a configurable
+> **enVIEW portal** option for other small grid operators. It also adds re-authentication
+> after a password change and history, re-read and metering-point options for the regional
+> providers, next to the **Salzburg Netz gas metering** added in 1.5.0. See the
+> [supported providers](#topic-providers) and the [changelog](CHANGELOG.md).
 
 <a id="topic-start" name="topic-start"></a>
 
@@ -50,6 +51,7 @@
 | LINZ NETZ Serviceportal | Serviceportal username and password | [LINZ NETZ](#provider-linz-netz) |
 | Netz Oberösterreich eService | eService username and password | [Netz Oberösterreich](#provider-netz-oberoesterreich) |
 | Other small grid operator on mein-portal.at | Portal address, e-mail and password | [mein-portal.at](#provider-mein-portal) |
+| Other small grid operator on enVIEW | Portal address, username and password | [enVIEW portal](#provider-enview) |
 | energyLIVE (smartENERGY) | API key | [energyLIVE](#provider-energylive) |
 | energiedaten.at | API key with `smart-meters:read` and `data:read` | [energiedaten.at](#provider-energiedaten) |
 | Local P1 / DSMR port | Port, DSMR version, optional decryption key | [DSMR / P1](#provider-dsmr) |
@@ -107,6 +109,7 @@ portal data.
 | [LINZ NETZ](#provider-linz-netz) | Grid operator portal (Keycloak/JSF CSV) | Serviceportal username, password | 15-minute or daily consumption (Wh) |
 | [Netz Oberösterreich](#provider-netz-oberoesterreich) | Grid operator portal (Keycloak/JSON API) | eService username, password | 15-minute consumption (and gas in kWh where available) |
 | [mein-portal.at (other grid operator)](#provider-mein-portal) | White-label portal | Portal address, e-mail, password | Settled daily values and 15-minute statistics |
+| [enVIEW portal (other grid operator)](#provider-enview) | White-label portal | Portal address, username, password | 15-minute/daily consumption and feed-in (Wh) |
 | [energyLIVE (smartENERGY)](#provider-energylive) | Meter gateway API | API key | Cumulative consumption/feed-in, instantaneous power |
 | [energiedaten.at](#provider-energiedaten) | Data platform API | API key | Daily consumption/feed-in (Wh) |
 | [DSMR / P1](#provider-dsmr) | Local interface | Port, DSMR version, optional key | Cumulative registers and instantaneous power |
@@ -114,9 +117,9 @@ portal data.
 | [aWATTar](#provider-awattar) | Market price feed | Market area | Current day-ahead price (ct/kWh) |
 | [Selectra](#provider-selectra) | Tariff planning API | Token, country, postcode | Current tariff band (ct/kWh) |
 
-Stromnetz Graz, Netz Burgenland, LINZ NETZ, Netz Oberösterreich and the generic
-mein-portal.at option were added in the **1.5.1-beta.1 pre-release**. They use
-undocumented or white-label portal endpoints rather than a documented public API. Their
+Stromnetz Graz, Netz Burgenland, LINZ NETZ, Netz Oberösterreich and the configurable
+mein-portal.at and enVIEW portal options are part of the **1.5.1 pre-release line**. They
+use undocumented or white-label portal endpoints rather than a documented public API. Their
 adapters are developed and tested with mocked portal responses; a portal redesign can
 break them, in which case the integration logs a clear error instead of publishing wrong
 values.
@@ -247,9 +250,9 @@ unofficial API without a public specification.
    password.
 
 * **Opt-in (15-minute values):** every metering point becomes a device. Quarter-hour
-  consumption is imported as `asm:<meterPointID>_consumption` with its real timestamps;
-  the first import reads the history the portal has since `readingsAvailableSince`, at
-  most three years back.
+  consumption is imported as `asm:<meterPointID>_consumption` with its real timestamps.
+  The first import reaches as far back as the history option says (one year by default,
+  at most the portal's `readingsAvailableSince` boundary and three years).
 * **Opt-middle (daily values only):** the sensor shows the latest daily consumption in
   Wh, but no long-term statistic is created. Enable 15-minute values in the portal to use
   the meter in the Energy dashboard.
@@ -293,8 +296,9 @@ The adapter reads all linked accounts and metering points of the login. It suppo
   long-term statistic.
 
 If the portal asks for a new password, the login fails with a message naming the portal
-address. After changing the password, remove and re-add the config entry. The portal
-tokens are refreshed automatically and multi-account logins are supported.
+address. After changing the password, Home Assistant asks you to re-authenticate the
+entry; the new password is stored without removing the entry or its statistics. The
+portal tokens are refreshed automatically and multi-account logins are supported.
 
 </details>
 
@@ -317,7 +321,8 @@ period and downloads the portal's CSV export with the quarter-hour or daily valu
 
 * With quarter-hour values enabled, the CSV is imported as the long-term statistic
   `asm:linznetz_<hash>_consumption` (quarter-hour intervals with real timestamps). The
-  first import requests up to three years; the portal returns whatever it has.
+  first import requests up to the configured history depth (one year by default, at most
+  three years); the portal returns whatever it has.
 * Without quarter-hour values, the portal only offers daily values. The sensor shows the
   latest daily consumption in Wh, without a long-term statistic; enable quarter-hour
   values in the portal to use the Energy dashboard.
@@ -353,7 +358,8 @@ point-of-delivery details and consumption profiles.
 * A metering point without an active smart meter is listed but returns no values until
   the portal activates it.
 * The first statistics import reads up to 12 months of history; later polls re-read the
-  last seven days to pick up corrections. The portal publishes values about once a day.
+  last seven days by default to pick up corrections (both adjustable in the options). The
+  portal publishes values about once a day.
 
 The endpoints are unofficial and may change; a change produces a clear query error
 rather than guessed values.
@@ -466,7 +472,8 @@ itself.
 Operators known to use a mein-portal.at customer portal include Bad Gleichenberger
 Energie, Ebner Strom, E-Werk Kindberg, E-Werk Eisenhuber, E-Werk Mariahof, E-Werk Schöder,
 Florian Lugitsch Gruppe and others. Operators using a different portal (for example
-enVIEW or `verbrauch.at`) cannot be added through the generic mein-portal option.
+enVIEW or `verbrauch.at`) cannot be added through the generic mein-portal option; enVIEW
+operators can use the [enVIEW portal](#provider-enview) option instead.
 
 Every active Anlage becomes a device named after the address and Anlagennummer, for
 example `Musterstraße 1/2 (Anlage 20001234)`, and exposes:
@@ -480,9 +487,39 @@ refreshes once at 12:05.
 
 The 15-minute values are imported into long-term statistics
 `asm:<Zählpunkt>_consumption` and `asm:<Zählpunkt>_production`; the first import loads
-available history from the contract start.
+available history from the contract start, bounded by the history option (one year by
+default).
 
-After a password change, remove the config entry and add it again.
+After a password change, Home Assistant asks you to re-authenticate the entry. You can
+change the portal address and the metering points to read under **Configure**.
+
+</details>
+
+<a id="provider-enview" name="provider-enview"></a>
+
+### enVIEW portal (other grid operator)
+
+Netz Burgenland has a dedicated entry. Other small Austrian grid operators that use an
+IDSpecto **enVIEW** customer portal can be added with **enVIEW portal (other grid
+operator)**: enter the portal address shown on the operator's website, for example
+`https://<operator>/enVIEW.Portal/`, and the portal username and password.
+
+<details>
+<summary><strong>Setup and details</strong></summary>
+
+1. Make sure the account can log in to the operator's enVIEW customer portal in a browser
+   and that the smart meter is active (and 15-minute opt-in enabled if you want
+   quarter-hour values).
+2. Add the integration, select **enVIEW portal (other grid operator)** and enter the
+   portal address, username and password.
+3. In **Configure**, optionally choose the metering points to read, the re-read window
+   and the history depth; the portal address can also be changed later.
+
+The client derives the portal API from the address origin (`/enVIEW/enVIEW.Portal.Api/`)
+and reads all linked accounts and metering points of the login. It supports consumption
+(`1-0:1.8.*`) and feed-in (`1-0:2.8.*`) as 15-minute series
+(`asm:<metering point>_consumption` / `_production`); a daily-only fallback is shown as a
+sensor without a long-term statistic.
 
 </details>
 
@@ -541,7 +578,7 @@ Open **Configure** on the integration entry to change its options.
 
 | Provider group | Unit | Default | Minimum |
 | :--- | :--- | :--- | :--- |
-| Portals: Wiener Netze, Netz NÖ, Salzburg Netz, energiedaten.at, E-Werk Gösting, Stadtwerke Amstetten, Selectra, aWATTar | Minutes | 360 (6 hours) | 60 |
+| Portals: Wiener Netze, Netz NÖ, Salzburg Netz, energiedaten.at, E-Werk Gösting, Stadtwerke Amstetten, Stromnetz Graz, Netz Burgenland, LINZ NETZ, Netz Oberösterreich, mein-portal.at, enVIEW, Selectra, aWATTar | Minutes | 360 (6 hours) | 60 |
 | Live meters: energyLIVE, DSMR / P1 | Seconds | 360 minutes until changed | 10 |
 
 A stored interval is never reinterpreted across units: an entry that had minutes keeps its
@@ -564,6 +601,32 @@ configured interval.
 
 The re-read and history settings apply to electricity load profiles; gas readings and
 bills are read once a day.
+
+</details>
+
+<details>
+<summary><strong>Regional provider options in detail</strong></summary>
+
+The regional providers — Stromnetz Graz, Netz Burgenland, LINZ NETZ, Netz Oberösterreich,
+E-Werk Gösting, Stadtwerke Amstetten and the configurable mein-portal.at/enVIEW portals —
+offer:
+
+* **Metering points** — checkboxes of the metering points the loaded entry knows; untick a
+  point to stop reading it. Leave empty to read all. The list comes from the last
+  successful update; if the integration is not loaded, enter identifiers separated by
+  commas.
+* **Days each update reads again** — 2–14 days. Default 4 (Graz, Burgenland, mein-portal),
+  3 (Salzburg), or 7 (LINZ NETZ, Netz Oberösterreich).
+* **History of the first import** — none, one month, one year (default) or the maximum
+  the portal provides. The portal boundary is respected (Graz `readingsAvailableSince`,
+  three years for Burgenland and LINZ NETZ, 12 months for Netz Oberösterreich, contract
+  start for mein-portal.at).
+* **Portal address** — for mein-portal.at and enVIEW only; change the operator portal later
+  without removing the entry.
+* **Update Interval (minutes)** — minimum 60.
+
+Changing these options reloads the entry. A metering point unticked here stops polling;
+its existing statistics remain and its device can then be deleted on the device page.
 
 </details>
 
@@ -749,8 +812,9 @@ tried.
 <summary><strong>Check username and password (Netz Niederösterreich)</strong></summary>
 
 The portal rejected the session with HTTP 401/403 or answered the login with
-`success: false`. Verify the credentials in the portal; a password change means removing
-and re-adding the config entry for portal providers.
+`success: false`. Verify the credentials in the portal; after a password change, Home
+Assistant asks you to re-authenticate the entry. If the entry cannot be re-authenticated
+(for example after changing the account name), remove and re-add it.
 </details>
 
 <details>
@@ -794,24 +858,27 @@ issue report.
   portal exports daily values only; the sensor works, but the Energy dashboard statistic
   is not created.
 * **Netz Oberösterreich:** make sure the smart meter is active for the metering point. The
-  client uses Keycloak sign-in; a password change requires removing and re-adding the
-  config entry. Daily or hourly profiles are shown as sensors without interval statistics.
+  client uses Keycloak sign-in; after a password change, Home Assistant asks you to
+  re-authenticate the entry. Daily or hourly profiles are shown as sensors without
+  interval statistics.
 * For all four, data is published about once a day and the newest complete day can lag.
-  If you changed the portal password, remove and re-add the entry so the new password is
-  stored.
+  If a password change does not trigger the re-authentication dialog (for example because
+  the account name changed), remove and re-add the entry.
 
 </details>
 
 <details>
-<summary><strong>mein-portal.at: portal address rejected or login fails</strong></summary>
+<summary><strong>mein-portal.at / enVIEW: portal address rejected or login fails</strong></summary>
 
-Copy the portal address from your grid operator's website. Only addresses on
-`mein-portal.at` are accepted; the integration strips paths such as `/kundenportal` and
-adds `/bkp` itself. E-Werk Gösting and Stadtwerke Amstetten have their own entries, so use
-those instead of the generic option. If the login fails after a password change, remove
-and re-add the entry. The client finds the portal's current login action automatically;
-if the portal still reports an unexpected login response, open an issue with the debug
-log.
+Copy the portal address from your grid operator's website. For mein-portal.at, only
+addresses on `mein-portal.at` are accepted; the integration strips paths such as
+`/kundenportal` and adds `/bkp` itself. For enVIEW, enter the operator's enVIEW portal
+address (the path must contain enVIEW, or use the portal root). E-Werk Gösting and
+Stadtwerke Amstetten have their own entries, so use those instead of the generic option.
+After a password change, Home Assistant asks you to re-authenticate the entry; the portal
+address can also be changed under **Configure**. The mein-portal client finds the portal's
+current login action automatically; if the portal still reports an unexpected login
+response, open an issue with the debug log.
 
 </details>
 
@@ -849,7 +916,11 @@ The test suite covers:
 * energyLIVE, DSMR, energiedaten.at and Netz Niederösterreich clients
 * the Salzburg Netz client, flow, limits, history handling and gas support
 * mocked client tests for Stromnetz Graz, Netz Burgenland, LINZ NETZ, Netz Oberösterreich
-  and the configurable mein-portal.at client, including CSV parsing and portal errors
+  and the configurable mein-portal.at/enVIEW clients, including CSV parsing and portal
+  errors
+* re-authentication, regional options, metering-point selection and history builders
+* coordinator and recorder statistics path for regional readings, including daily fallback
+  exclusion
 * long-term statistics, including billed gas periods
 
 <a id="topic-architecture" name="topic-architecture"></a>
@@ -861,7 +932,7 @@ The test suite covers:
 | [README.md](README.md) | This interactive user guide |
 | [docs/ACD.md](docs/ACD.md) | Architecture Concept Document — context, drivers, decisions, constraints |
 | [docs/SDD.md](docs/SDD.md) | Software Design Document — modules, contracts, data shapes, entities, tests |
-| [CHANGELOG.md](CHANGELOG.md) | Release history, including the 1.5.1-beta.1 pre-release |
+| [CHANGELOG.md](CHANGELOG.md) | Release history, including the 1.5.1-beta.2 pre-release |
 | [info.md](info.md) | Short Marketplace/HACS summary |
 | [LICENSE](LICENSE) | GNU General Public License v3.0 |
 

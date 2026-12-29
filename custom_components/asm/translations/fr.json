@@ -24,12 +24,40 @@
           "gpnr": "Numéro client (GPNR, 8 chiffres)",
           "username": "Nom d'utilisateur (E-mail)",
           "password": "Mot de passe",
-          "portal_host": "Adresse du portail (mein-portal.at)"
+          "portal_host": "Adresse du portail (mein-portal.at)",
+          "enview_host": "Adresse du portail (enVIEW)"
         },
         "data_description": {
           "gpnr": "Le numéro client pour lequel la clé API a été créée, tel qu'affiché dans le portail de service.",
           "baudrate": "La vitesse de l'interface P1. *Automatic* reprend le débit de la version DSMR choisie : 115200 bauds à partir de DSMR 4 (y compris Q3D et le Sagemcom T210-D-R), 9600 bauds pour DSMR 2.2. Un lecteur `socket://` l'ignore ; ne le modifiez que si le port de votre compteur diffère.",
-          "portal_host": "L'adresse du portail mein-portal.at de votre gestionnaire de réseau, par exemple https://kindberg-davidvo.mein-portal.at/kundenportal."
+          "portal_host": "L'adresse du portail mein-portal.at de votre gestionnaire de réseau, par exemple https://kindberg-davidvo.mein-portal.at/kundenportal.",
+          "enview_host": "L'adresse du portail enVIEW de votre gestionnaire de réseau, par exemple https://<opérateur>/enVIEW.Portal/."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Se reconnecter",
+        "description": "Veuillez saisir vos identifiants mis à jour pour **{provider_name}**.",
+        "data": {
+          "api_key": "Clé API",
+          "port": "Port (p. ex. /dev/ttyUSB0 ou socket://host:23)",
+          "dsmr_version": "Version DSMR",
+          "encryption_key": "Clé de déchiffrement (compteurs chiffrés uniquement)",
+          "baudrate": "Débit en bauds (interface P1)",
+          "market_area": "Zone de marché",
+          "token": "Jeton d'API Selectra (Bearer)",
+          "country_code": "Code pays (p. ex. at)",
+          "postcode": "Code postal",
+          "gpnr": "Numéro client (GPNR, 8 chiffres)",
+          "username": "Nom d'utilisateur (E-mail)",
+          "password": "Mot de passe",
+          "portal_host": "Adresse du portail (mein-portal.at)",
+          "enview_host": "Adresse du portail (enVIEW)"
+        },
+        "data_description": {
+          "gpnr": "Le numéro client pour lequel la clé API a été créée, tel qu'affiché dans le portail de service.",
+          "baudrate": "La vitesse de l'interface P1. *Automatic* reprend le débit de la version DSMR choisie : 115200 bauds à partir de DSMR 4 (y compris Q3D et le Sagemcom T210-D-R), 9600 bauds pour DSMR 2.2. Un lecteur `socket://` l'ignore ; ne le modifiez que si le port de votre compteur diffère.",
+          "portal_host": "L'adresse du portail mein-portal.at de votre gestionnaire de réseau, par exemple https://kindberg-davidvo.mein-portal.at/kundenportal.",
+          "enview_host": "L'adresse du portail enVIEW de votre gestionnaire de réseau, par exemple https://<opérateur>/enVIEW.Portal/."
         }
       },
       "qualification": {
@@ -62,10 +90,12 @@
       "no_metering_points": "Choisissez au moins un point de comptage.",
       "metering_points_not_listed": "Salzburg Netz n'a pas répondu à la demande de vos points de comptage (le journal en indique la raison) ; la clé API n'est donc pas encore vérifiée. Saisissez les points de comptage à la main, ou fermez cette boîte de dialogue et réessayez plus tard.",
       "customer_number_refused": "Salzburg Netz a refusé la demande pour ce numéro client (le journal en indique la raison). Vérifiez le numéro client et que la clé API a bien été créée pour lui.",
-      "invalid_host": "Saisissez une adresse https valide d'un portail mein-portal.at."
+      "invalid_host": "Saisissez une adresse https valide du portail client."
     },
     "abort": {
-      "already_configured": "Ce compte est déjà configuré."
+      "already_configured": "Ce compte est déjà configuré.",
+      "reauth_successful": "La réauthentification a réussi.",
+      "reauth_failed": "Échec de la réauthentification. Supprimez et ajoutez à nouveau l'intégration."
     }
   },
   "options": {
@@ -74,11 +104,21 @@
         "title": "Options",
         "data": {
           "scan_interval": "Intervalle de mise à jour (minutes)",
-          "scan_interval_seconds": "Intervalle de mise à jour (secondes)"
+          "scan_interval_seconds": "Intervalle de mise à jour (secondes)",
+          "metering_points": "Points de comptage",
+          "reread_days": "Jours relus à chaque mise à jour",
+          "history": "Historique de la première importation",
+          "portal_host": "Adresse du portail (mein-portal.at)",
+          "enview_host": "Adresse du portail (enVIEW)"
         },
         "data_description": {
           "scan_interval": "Le temps entre deux mises à jour, en minutes (au moins 60).",
-          "scan_interval_seconds": "Le temps entre deux mises à jour, en secondes (au moins 10). energyLIVE et l'interface client DSMR lisent le compteur à chaque mise à jour ; les portails publient au plus une fois par jour."
+          "scan_interval_seconds": "Le temps entre deux mises à jour, en secondes (au moins 10). energyLIVE et l'interface client DSMR lisent le compteur à chaque mise à jour ; les portails publient au plus une fois par jour.",
+          "metering_points": "Seuls les points de comptage sélectionnés sont lus. Laissez vide pour tout lire. La liste provient de la dernière mise à jour réussie ; si l'intégration n'est pas chargée, saisissez les identifiants séparés par des virgules.",
+          "reread_days": "Chaque mise à jour relit ce nombre de jours passés pour prendre en compte les valeurs corrigées. Entre 2 et 14 jours.",
+          "history": "Jusqu'où remonte la première importation des statistiques. Utilisé uniquement tant qu'un point de comptage n'a pas encore de statistiques.",
+          "portal_host": "L'adresse https du portail mein-portal.at de votre gestionnaire de réseau, par exemple https://kindberg-davidvo.mein-portal.at/kundenportal.",
+          "enview_host": "L'adresse https du portail enVIEW de votre gestionnaire de réseau."
         }
       },
       "salzburgnetz": {
@@ -100,7 +140,8 @@
     },
     "error": {
       "invalid_metering_points": "Saisissez des points de comptage de 33 caractères (AT…) ou des numéros d'installation à 10 chiffres (003…), séparés par des virgules.",
-      "no_metering_points": "Choisissez au moins un point de comptage."
+      "no_metering_points": "Choisissez au moins un point de comptage.",
+      "invalid_host": "Saisissez une adresse https valide du portail client."
     }
   },
   "selector": {

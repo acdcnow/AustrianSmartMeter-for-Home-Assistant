@@ -7,12 +7,14 @@ come in with its mixins.
 """
 from __future__ import annotations
 
+from collections.abc import Mapping
 from typing import Any
 
 import voluptuous as vol
 
 from homeassistant.config_entries import (
     ConfigEntry,
+    ConfigEntryState,
     ConfigFlow,
     ConfigFlowResult,
     OptionsFlow,
@@ -21,6 +23,8 @@ from homeassistant.core import callback
 
 from .api.errors import SmartmeterError, SmartmeterLoginError
 from .const import (
+    CONF_ENVIEW_HOST,
+    CONF_PORTAL_HOST,
     CONF_PROVIDER,
     DOMAIN,
     LOGGER,
@@ -39,6 +43,7 @@ class AustriaSmartMeterConfigFlow(*CONFIG_FLOW_MIXINS, ConfigFlow, domain=DOMAIN
         """Initialize the config flow."""
         super().__init__()
         self._provider: str = PROVIDER_WIENER_NETZE
+        self._reauth_entry: ConfigEntry | None = None
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
@@ -60,6 +65,72 @@ class AustriaSmartMeterConfigFlow(*CONFIG_FLOW_MIXINS, ConfigFlow, domain=DOMAIN
                     ): vol.In(PROVIDERS)
                 }
             ),
+        )
+
+    async def async_step_reauth(
+        self, entry_data: Mapping[str, Any]
+    ) -> ConfigFlowResult:
+        """Start re-authentication for an existing config entry."""
+        entry_id = self.context.get("entry_id")
+        entry = (
+            self.hass.config_entries.async_get_entry(entry_id)
+            if entry_id
+            else None
+        )
+        if entry is None:
+            return self.async_abort(reason="reauth_failed")
+        self._reauth_entry = entry
+        self._provider = entry_data.get(CONF_PROVIDER, PROVIDER_WIENER_NETZE)
+        return await self.async_step_reauth_confirm()
+
+    async def async_step_reauth_confirm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        """Ask for new credentials and update the existing entry."""
+        entry = self._reauth_entry
+        if entry is None:
+            return self.async_abort(reason="reauth_failed")
+        flow = provider_flow(entry.data.get(CONF_PROVIDER, self._provider))
+        effective = {**entry.data, **entry.options}
+        if user_input is None:
+            return self.async_show_form(
+                step_id="reauth_confirm",
+                data_schema=flow.reauth_schema(effective),
+                description_placeholders={"provider_name": flow.name},
+            )
+
+        errors: dict[str, str] = {}
+        try:
+            data = flow.reauth_data(entry.data, user_input)
+            await flow.async_reauth_check(self.hass, flow.client({**data, **entry.options}))
+        except SmartmeterLoginError as err:
+            LOGGER.warning("Re-authentication failed for %s: %s", flow.provider, err)
+            errors["base"] = "invalid_auth"
+        except SmartmeterError as err:
+            LOGGER.warning("Could not reach %s during re-authentication: %s", flow.provider, err)
+            errors["base"] = flow.connection_error
+        except Exception:  # noqa: BLE001
+            LOGGER.exception("Unexpected error during re-authentication")
+            errors["base"] = "unknown"
+        else:
+            updated_options = dict(entry.options)
+            # A portal address stored in options would otherwise shadow the
+            # address just entered in the re-authentication form.
+            for key in (CONF_PORTAL_HOST, CONF_ENVIEW_HOST):
+                if key in data and key in updated_options:
+                    updated_options.pop(key)
+            self.hass.config_entries.async_update_entry(entry, data=data)
+            if updated_options != dict(entry.options):
+                self.hass.config_entries.async_update_entry(entry, options=updated_options)
+            if entry.state is ConfigEntryState.LOADED:
+                await self.hass.config_entries.async_reload(entry.entry_id)
+            return self.async_abort(reason="reauth_successful")
+
+        return self.async_show_form(
+            step_id="reauth_confirm",
+            data_schema=flow.reauth_schema(effective),
+            errors=errors,
+            description_placeholders={"provider_name": flow.name},
         )
 
     async def async_step_credentials(

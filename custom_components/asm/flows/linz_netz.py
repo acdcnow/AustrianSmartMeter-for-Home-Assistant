@@ -2,10 +2,12 @@
 from __future__ import annotations
 
 from ..const import PROVIDER_LINZ_NETZ
-from .base import ProviderFlow
+from .regional import RegionalFlow
 
 
-class LinzNetzFlow(ProviderFlow):
+class LinzNetzFlow(RegionalFlow):
     """LINZ NETZ logs in to its Serviceportal with username and password."""
 
     provider = PROVIDER_LINZ_NETZ
+    default_reread_days = 7
+    supports_metering_points = False

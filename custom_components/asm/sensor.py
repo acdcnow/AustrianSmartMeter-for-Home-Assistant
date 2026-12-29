@@ -31,6 +31,7 @@ from .const import (
     PROVIDER_DSMR,
     PROVIDER_ENERGIEDATEN,
     PROVIDER_ENERGYLIVE,
+    PROVIDER_ENVIEW_PORTAL,
     PROVIDER_EWERK_GOESTING,
     PROVIDER_LINZ_NETZ,
     PROVIDER_MEIN_PORTAL,
@@ -106,6 +107,10 @@ _PROVIDER_PORTALS = {
     PROVIDER_MEIN_PORTAL: (
         "mein-portal.at",
         "https://www.mein-portal.at/",
+    ),
+    PROVIDER_ENVIEW_PORTAL: (
+        "IDSpecto enVIEW",
+        None,
     ),
 }
 

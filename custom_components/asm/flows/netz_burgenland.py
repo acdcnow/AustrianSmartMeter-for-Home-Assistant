@@ -2,10 +2,10 @@
 from __future__ import annotations
 
 from ..const import PROVIDER_NETZ_BURGENLAND
-from .base import ProviderFlow
+from .regional import RegionalFlow
 
 
-class NetzBurgenlandFlow(ProviderFlow):
+class NetzBurgenlandFlow(RegionalFlow):
     """Netz Burgenland logs in to its smart meter portal with username and password."""
 
     provider = PROVIDER_NETZ_BURGENLAND

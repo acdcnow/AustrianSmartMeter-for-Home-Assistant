@@ -18,8 +18,10 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from datetime import date, datetime, timedelta, timezone
 from typing import Any
+from urllib.parse import urlsplit
 
 import requests
 
@@ -30,12 +32,18 @@ from .errors import (
     SmartmeterQueryError,
 )
 from .reading_builders import (
+    DEFAULT_HISTORY,
+    HISTORY_CHOICES,
     VIENNA,
     daily_reading,
     energy_to_wh,
+    history_start_for,
     interval_reading,
+    limit_reread_days,
     local_midnight,
+    metering_point_selected,
     normalize_status,
+    normalise_metering_points,
     parse_day,
     parse_timestamp,
 )
@@ -52,6 +60,27 @@ USER_AGENT = "AustriaSmartmeter-HASS/1.5 (+https://github.com/acdcnow/AustrianSm
 
 GRID_OPERATOR = "Netz Burgenland GmbH"
 DEVICE_MODEL = "Netz Burgenland smart meter"
+
+
+def normalise_enview_host(value: Any) -> str:
+    """Return the https origin of an enVIEW customer portal address."""
+    text = str(value or "").strip()
+    if not text:
+        raise ValueError("No portal address given.")
+    if not re.match(r"^[a-z][a-z0-9+.-]*://", text, re.IGNORECASE):
+        text = f"https://{text}"
+    parts = urlsplit(text)
+    if parts.scheme.lower() not in ("http", "https") or not parts.hostname:
+        raise ValueError("The portal address is not a valid URL.")
+    if parts.username or parts.password:
+        raise ValueError("The portal address must not contain credentials.")
+    path = parts.path.lower()
+    if path not in ("", "/") and "enview" not in path:
+        raise ValueError("The address is not an enVIEW portal address.")
+    hostname = parts.hostname.lower().rstrip(".")
+    netloc = f"{hostname}:{parts.port}" if parts.port else hostname
+    return f"https://{netloc}"
+
 
 _FLOW_PREFIXES = {"consumption": "1-0:1.8.", "feedin": "1-0:2.8."}
 _FLOW_READINGS = {
@@ -83,11 +112,17 @@ def _inner_message(body: Any) -> dict[str, Any]:
     return inner if isinstance(inner, dict) else {"message": message}
 
 
-def _login_error(status: int, body: Any) -> SmartmeterLoginError:
+def _login_error(
+    status: int,
+    body: Any,
+    *,
+    provider: str = "Netz Burgenland",
+    portal_url: str = PORTAL_URL,
+) -> SmartmeterLoginError:
     if isinstance(body, dict) and body.get("mustChangePassword"):
         return SmartmeterLoginError(
-            "Netz Burgenland asks for a new password; change it in the customer portal "
-            f"({PORTAL_URL})."
+            f"{provider} asks for a new password; change it in the customer portal "
+            f"({portal_url})."
         )
     inner = _inner_message(body)
     wrong = (
@@ -95,12 +130,12 @@ def _login_error(status: int, body: Any) -> SmartmeterLoginError:
         or str(inner.get("status")) == "401"
     )
     if wrong or status in (401, 403):
-        return SmartmeterLoginError("Netz Burgenland rejected the username or password.")
+        return SmartmeterLoginError(f"{provider} rejected the username or password.")
     if status >= 500:
-        return SmartmeterLoginError(f"Netz Burgenland portal is not available (HTTP {status}).")
+        return SmartmeterLoginError(f"{provider} portal is not available (HTTP {status}).")
     detail = inner.get("message") or (body.get("message") if isinstance(body, dict) else "")
     return SmartmeterLoginError(
-        f"Netz Burgenland login failed (HTTP {status}): {detail or 'no details'}"
+        f"{provider} login failed (HTTP {status}): {detail or 'no details'}"
     )
 
 
@@ -183,14 +218,35 @@ class NetzBurgenlandClient(SmartmeterClient):
 
     history_months_per_read = 3
 
-    def __init__(self, username, password):
+    def __init__(
+        self,
+        username,
+        password,
+        *,
+        api_base: str | None = None,
+        portal_url: str | None = None,
+        provider_name: str | None = None,
+        grid_operator: str | None = None,
+        device_model: str | None = None,
+        reread_days=None,
+        history=None,
+        metering_points=None,
+    ):
         super().__init__((username or "").strip(), password or "")
+        self.api_base = api_base or API_BASE
+        self.portal_url = portal_url or PORTAL_URL
+        self.provider_name = provider_name or "Netz Burgenland"
+        self.grid_operator = grid_operator or GRID_OPERATOR
+        self.device_model = device_model or DEVICE_MODEL
+        self.reread_days = limit_reread_days(reread_days, DEFAULT_REREAD_DAYS)
+        self.history = history if history in HISTORY_CHOICES else DEFAULT_HISTORY
+        self.metering_points = normalise_metering_points(metering_points)
         self.session = requests.Session()
         self.session.headers.update(
             {
                 "Accept": "application/json",
                 "User-Agent": USER_AGENT,
-                "Referer": PORTAL_URL,
+                "Referer": self.portal_url,
             }
         )
         self._accounts: list[dict[str, Any]] = []
@@ -218,7 +274,7 @@ class NetzBurgenlandClient(SmartmeterClient):
         headers = {
             "Accept": "application/json",
             "User-Agent": USER_AGENT,
-            "Referer": PORTAL_URL,
+            "Referer": self.portal_url,
         }
         if token:
             headers["Authorization"] = token
@@ -242,18 +298,18 @@ class NetzBurgenlandClient(SmartmeterClient):
             return response.json()
         except ValueError as err:
             raise SmartmeterQueryError(
-                f"Netz Burgenland returned no JSON for {what}."
+                f"{self.provider_name} returned no JSON for {what}."
             ) from err
 
     def login(self):
         if not self.username or not self.password:
             raise SmartmeterLoginError(
-                "Netz Burgenland needs the username or e-mail address and the password "
-                "of the customer portal."
+                f"{self.provider_name} needs the username or e-mail address and the "
+                "password of the customer portal."
             )
         try:
             response = self.session.post(
-                API_BASE + "api/account/login",
+                self.api_base + "api/account/login",
                 json={
                     "usernameOrEMail": self.username,
                     "password": self.password,
@@ -264,7 +320,7 @@ class NetzBurgenlandClient(SmartmeterClient):
             )
         except requests.exceptions.RequestException as err:
             raise SmartmeterConnectionError(
-                f"Netz Burgenland portal could not be reached: {err}"
+                f"{self.provider_name} portal could not be reached: {err}"
             ) from err
 
         status = response.status_code
@@ -281,18 +337,25 @@ class NetzBurgenlandClient(SmartmeterClient):
         if not ok:
             self._accounts = []
             self._login_time = None
-            raise _login_error(status, body)
+            raise _login_error(
+                status, body, provider=self.provider_name, portal_url=self.portal_url
+            )
         data = body["data"]
         if body.get("mustChangePassword") or data.get("mustChangePassword"):
             self._accounts = []
             self._login_time = None
-            raise _login_error(status, {"mustChangePassword": True})
+            raise _login_error(
+                status,
+                {"mustChangePassword": True},
+                provider=self.provider_name,
+                portal_url=self.portal_url,
+            )
         accounts = data.get("linkedAccounts") or []
         if not accounts:
             self._accounts = []
             self._login_time = None
             raise SmartmeterLoginError(
-                "No metering points are linked to this Netz Burgenland account."
+                f"No metering points are linked to this {self.provider_name} account."
             )
         self._accounts = [item for item in accounts if isinstance(item, dict)]
         self._login_time = datetime.now(timezone.utc)
@@ -311,7 +374,7 @@ class NetzBurgenlandClient(SmartmeterClient):
         clean = {key: value for key, value in params.items() if value is not None}
         try:
             response = self.session.get(
-                API_BASE + path,
+                self.api_base + path,
                 params=clean,
                 headers=self._headers(self._token(account_id)),
                 timeout=REQUEST_TIMEOUT,
@@ -389,12 +452,12 @@ class NetzBurgenlandClient(SmartmeterClient):
                 if key not in points:
                     points[key] = {
                         "zaehlpunktnummer": key,
-                        "zaehlpunktName": address or f"Netz Burgenland {key}",
+                        "zaehlpunktName": address or f"{self.provider_name} {key}",
                         "zaehlpunktAnlagentyp": self._category_label(category),
                         "kategorie": category,
                         "adresse": address,
-                        "geschaeftspartner": GRID_OPERATOR,
-                        "device_model": DEVICE_MODEL,
+                        "geschaeftspartner": self.grid_operator,
+                        "device_model": self.device_model,
                     }
                     accounts_by_point[key] = account_id
                 elif address and not points[key].get("adresse"):
@@ -405,13 +468,20 @@ class NetzBurgenlandClient(SmartmeterClient):
         self._flows = flows_by_point
         self._point_accounts = accounts_by_point
 
+    def describe_metering_points(self) -> dict[str, dict[str, Any]]:
+        """Return the cached metering points without making a request."""
+        return dict(self._point_by_id)
+
     def zaehlpunkte(self) -> list[dict[str, Any]]:
         self._ensure_session()
         if not self._points:
             self._build_points()
-        if not self._points:
-            return []
-        return [{"zaehlpunkte": [dict(info) for info in self._points]}]
+        selected = [
+            dict(info)
+            for key, info in self._point_by_id.items()
+            if metering_point_selected(key, self.metering_points)
+        ]
+        return [{"zaehlpunkte": selected}] if selected else []
 
     # --------------------------------------------------------------- readings
 
@@ -463,16 +533,18 @@ class NetzBurgenlandClient(SmartmeterClient):
         first = parse_day(date_from) if date_from is not None else None
         last = parse_day(date_until) if date_until is not None else None
         if first is None and last is None:
-            first, last = today - timedelta(days=DEFAULT_REREAD_DAYS), today
+            first, last = today - timedelta(days=self.reread_days), today
         elif first is None:
-            first = last - timedelta(days=DEFAULT_REREAD_DAYS)
+            first = last - timedelta(days=self.reread_days)
         elif last is None:
             last = today
         if first > last:
             first, last = last, first
         if last > today:
             last = today
-        history_start = _years_before(today, 3)
+        history_start = history_start_for(
+            today, self.history, self.reread_days, _years_before(today, 3)
+        )
         if first < history_start:
             first = history_start
         if first > last:
@@ -557,3 +629,32 @@ class NetzBurgenlandClient(SmartmeterClient):
 
     def consumptions(self) -> list[dict[str, Any]]:
         return []
+
+
+class GenericEnviewClient(NetzBurgenlandClient):
+    """Client for another grid operator using an IDSpecto enVIEW portal."""
+
+    def __init__(
+        self,
+        username,
+        password,
+        portal_host: str,
+        *,
+        reread_days=None,
+        history=None,
+        metering_points=None,
+    ):
+        origin = normalise_enview_host(portal_host)
+        hostname = urlsplit(origin).hostname or origin
+        super().__init__(
+            username,
+            password,
+            api_base=f"{origin}/enVIEW/enVIEW.Portal.Api/",
+            portal_url=f"{origin}/enVIEW/enView.Portal/",
+            provider_name=hostname,
+            grid_operator=hostname,
+            device_model=f"{hostname} smart meter",
+            reread_days=reread_days,
+            history=history,
+            metering_points=metering_points,
+        )

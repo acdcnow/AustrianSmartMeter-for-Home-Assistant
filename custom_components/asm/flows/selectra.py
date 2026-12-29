@@ -53,6 +53,13 @@ class SelectraFlow(ProviderFlow):
         """Start the questionnaire instead of the common check."""
         return await flow._async_selectra_credentials(user_input)
 
+    def reauth_schema(self, existing):
+        return vol.Schema({vol.Required(CONF_TOKEN): str})
+
+    def reauth_data(self, existing, user_input):
+        token = str(user_input.get(CONF_TOKEN) or "").strip()
+        return {**existing, CONF_TOKEN: token}
+
 
 def _selectra_schema(questions: list[dict[str, Any]]) -> vol.Schema:
     """Build the form for one batch of the Selectra questionnaire.

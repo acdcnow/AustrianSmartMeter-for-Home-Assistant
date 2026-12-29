@@ -266,6 +266,18 @@ def test_expired_token_logs_in_again_before_the_request() -> None:
     assert client.session.post.call_args_list[0].args[0].endswith("/api/login")
 
 
+def test_a_configured_metering_point_selection_filters_the_listing() -> None:
+    client = _client(points=_point("OptIn"))
+    client.metering_points = ("999",)
+
+    assert client.zaehlpunkte() == []
+    assert set(client.describe_metering_points()) == {"101"}
+
+    client.metering_points = ("101",)
+    listed = client.zaehlpunkte()
+    assert [info["zaehlpunktnummer"] for info in listed[0]["zaehlpunkte"]] == ["101"]
+
+
 def test_unknown_metering_point_is_refused() -> None:
     client = _client(points=_point("OptIn"))
 

@@ -12,7 +12,7 @@ from .client_goesting import (
     StadtwerkeAmstettenClient,
 )
 from .client_linznetz import LinzNetzClient
-from .client_netzburgenland import NetzBurgenlandClient
+from .client_netzburgenland import GenericEnviewClient, NetzBurgenlandClient
 from .client_netzoberoesterreich import NetzOberoesterreichClient
 from .client_noe import NetzNoeClient
 from .client_salzburgnetz import SalzburgNetzClient
@@ -23,6 +23,7 @@ from ..const import (
     CONF_API_KEY,
     CONF_DSMR_VERSION,
     CONF_ENCRYPTION_KEY,
+    CONF_ENVIEW_HOST,
     CONF_GPNR,
     CONF_HISTORY,
     CONF_MARKET_AREA,
@@ -39,6 +40,7 @@ from ..const import (
     PROVIDER_DSMR,
     PROVIDER_ENERGIEDATEN,
     PROVIDER_ENERGYLIVE,
+    PROVIDER_ENVIEW_PORTAL,
     PROVIDER_EWERK_GOESTING,
     PROVIDER_LINZ_NETZ,
     PROVIDER_MEIN_PORTAL,
@@ -65,33 +67,62 @@ def get_client(
     credentials, an API key, or a port and a key).
     """
     data = data or {}
+    portal_options = {
+        "reread_days": data.get(CONF_REREAD_DAYS),
+        "history": data.get(CONF_HISTORY),
+        "metering_points": data.get(CONF_METERING_POINTS),
+    }
 
     if provider == PROVIDER_NETZ_NOE:
         return NetzNoeClient(data.get(CONF_USERNAME), data.get(CONF_PASSWORD))
 
     if provider == PROVIDER_EWERK_GOESTING:
-        return EwerkGoestingClient(data.get(CONF_USERNAME), data.get(CONF_PASSWORD))
+        return EwerkGoestingClient(
+            data.get(CONF_USERNAME), data.get(CONF_PASSWORD), **portal_options
+        )
 
     if provider == PROVIDER_STADTWERKE_AMSTETTEN:
-        return StadtwerkeAmstettenClient(data.get(CONF_USERNAME), data.get(CONF_PASSWORD))
+        return StadtwerkeAmstettenClient(
+            data.get(CONF_USERNAME), data.get(CONF_PASSWORD), **portal_options
+        )
 
     if provider == PROVIDER_STROMNETZ_GRAZ:
-        return StromnetzGrazClient(data.get(CONF_USERNAME), data.get(CONF_PASSWORD))
+        return StromnetzGrazClient(
+            data.get(CONF_USERNAME), data.get(CONF_PASSWORD), **portal_options
+        )
 
     if provider == PROVIDER_NETZ_BURGENLAND:
-        return NetzBurgenlandClient(data.get(CONF_USERNAME), data.get(CONF_PASSWORD))
+        return NetzBurgenlandClient(
+            data.get(CONF_USERNAME), data.get(CONF_PASSWORD), **portal_options
+        )
 
     if provider == PROVIDER_LINZ_NETZ:
-        return LinzNetzClient(data.get(CONF_USERNAME), data.get(CONF_PASSWORD))
+        return LinzNetzClient(
+            data.get(CONF_USERNAME),
+            data.get(CONF_PASSWORD),
+            reread_days=data.get(CONF_REREAD_DAYS),
+            history=data.get(CONF_HISTORY),
+        )
 
     if provider == PROVIDER_NETZ_OBEROESTERREICH:
-        return NetzOberoesterreichClient(data.get(CONF_USERNAME), data.get(CONF_PASSWORD))
+        return NetzOberoesterreichClient(
+            data.get(CONF_USERNAME), data.get(CONF_PASSWORD), **portal_options
+        )
 
     if provider == PROVIDER_MEIN_PORTAL:
         return GenericMeinPortalClient(
             data.get(CONF_USERNAME),
             data.get(CONF_PASSWORD),
             data.get(CONF_PORTAL_HOST),
+            **portal_options,
+        )
+
+    if provider == PROVIDER_ENVIEW_PORTAL:
+        return GenericEnviewClient(
+            data.get(CONF_USERNAME),
+            data.get(CONF_PASSWORD),
+            data.get(CONF_ENVIEW_HOST),
+            **portal_options,
         )
 
     if provider == PROVIDER_ENERGYLIVE:

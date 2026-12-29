@@ -57,6 +57,11 @@ CASES = [
      "mein-portal.at (other grid operator) (kindberg-davidvo.mein-portal.at_me)",
      {"portal_host": "https://kindberg-davidvo.mein-portal.at", "username": "me", "password": "pw"},
      "mein_portal_kindberg-davidvo.mein-portal.at_me"),
+    ("enview_portal", {"enview_host": None, "username": None, "password": None},
+     {"enview_host": " operator.example/enVIEW.Portal/Account/Login ", "username": " me ", "password": "pw"},
+     "enVIEW portal (other grid operator) (operator.example_me)",
+     {"enview_host": "https://operator.example", "username": "me", "password": "pw"},
+     "enview_portal_operator.example_me"),
 ]
 
 
@@ -104,6 +109,18 @@ async def test_mein_portal_rejects_a_foreign_host(hass: HomeAssistant) -> None:
     assert result["type"] is FlowResultType.FORM
     assert result["step_id"] == "credentials"
     assert result["errors"] == {"portal_host": "invalid_host"}
+
+
+async def test_enview_portal_rejects_a_non_enview_path(hass: HomeAssistant) -> None:
+    """The generic enVIEW flow only accepts an enVIEW portal address."""
+    result = await _credentials(hass, "enview_portal")
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"enview_host": "https://example.com/other", "username": "me", "password": "pw"},
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "credentials"
+    assert result["errors"] == {"enview_host": "invalid_host"}
 
 
 @pytest.mark.parametrize(

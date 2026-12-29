@@ -26,9 +26,13 @@ from .errors import (
     SmartmeterQueryError,
 )
 from .reading_builders import (
+    DEFAULT_HISTORY,
+    HISTORY_CHOICES,
     VIENNA,
     daily_reading,
+    history_start_for,
     interval_reading,
+    limit_reread_days,
     local_midnight,
     parse_day,
 )
@@ -152,10 +156,12 @@ class LinzNetzClient(SmartmeterClient):
 
     history_months_per_read = 36
 
-    def __init__(self, username, password):
+    def __init__(self, username, password, *, reread_days=None, history=None):
         super().__init__((username or "").strip(), password or "")
         self.session = requests.Session()
         self.session.headers.update({"User-Agent": USER_AGENT})
+        self.reread_days = limit_reread_days(reread_days, DEFAULT_REREAD_DAYS)
+        self.history = history if history in HISTORY_CHOICES else DEFAULT_HISTORY
         self._login_time: datetime | None = None
         digest = hashlib.sha256(self.username.lower().encode("utf-8")).hexdigest()[:16]
         self._identifier = f"linznetz_{digest}"
@@ -246,7 +252,6 @@ class LinzNetzClient(SmartmeterClient):
                         "zaehlpunktAnlagentyp": "Strom",
                         "geschaeftspartner": GRID_OPERATOR,
                         "device_model": DEVICE_MODEL,
-                        "kundenkonto": self.username,
                     }
                 ]
             }
@@ -365,16 +370,18 @@ class LinzNetzClient(SmartmeterClient):
         first = parse_day(date_from) if date_from is not None else None
         last = parse_day(date_until) if date_until is not None else None
         if first is None and last is None:
-            first, last = today - timedelta(days=DEFAULT_REREAD_DAYS), today
+            first, last = today - timedelta(days=self.reread_days), today
         elif first is None:
-            first = last - timedelta(days=DEFAULT_REREAD_DAYS)
+            first = last - timedelta(days=self.reread_days)
         elif last is None:
             last = today
         if first > last:
             first, last = last, first
         if last > today:
             last = today
-        history_start = _years_before(today, HISTORY_YEARS)
+        history_start = history_start_for(
+            today, self.history, self.reread_days, _years_before(today, HISTORY_YEARS)
+        )
         if first < history_start:
             first = history_start
         if first > last:

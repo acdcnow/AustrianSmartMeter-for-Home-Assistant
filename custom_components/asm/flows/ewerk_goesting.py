@@ -2,10 +2,10 @@
 from __future__ import annotations
 
 from ..const import PROVIDER_EWERK_GOESTING
-from .base import ProviderFlow
+from .regional import RegionalFlow
 
 
-class EwerkGoestingFlow(ProviderFlow):
+class EwerkGoestingFlow(RegionalFlow):
     """E-Werk Gösting logs in to its portal with user name and password."""
 
     provider = PROVIDER_EWERK_GOESTING

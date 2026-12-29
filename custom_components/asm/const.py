@@ -45,6 +45,9 @@ CONF_METERING_POINTS = "metering_points"
 # Small grid operators that use a white-label mein-portal.at customer portal.
 # The customer enters the portal address shown on the operator's website.
 CONF_PORTAL_HOST = "portal_host"
+# Small grid operators that use an IDSpecto enVIEW customer portal. The customer
+# enters the portal address shown on the operator's website.
+CONF_ENVIEW_HOST = "enview_host"
 
 # Salzburg Netz settings: how many past days each poll reads again, and how far back
 # the first statistics import reads.
@@ -67,6 +70,7 @@ PROVIDER_NETZ_BURGENLAND = "netz_burgenland"
 PROVIDER_LINZ_NETZ = "linz_netz"
 PROVIDER_NETZ_OBEROESTERREICH = "netz_oberoesterreich"
 PROVIDER_MEIN_PORTAL = "mein_portal"
+PROVIDER_ENVIEW_PORTAL = "enview_portal"
 
 PROVIDERS = {
     PROVIDER_WIENER_NETZE: "Wiener Netze",
@@ -84,6 +88,7 @@ PROVIDERS = {
     PROVIDER_LINZ_NETZ: "LINZ NETZ",
     PROVIDER_NETZ_OBEROESTERREICH: "Netz Oberösterreich",
     PROVIDER_MEIN_PORTAL: "mein-portal.at (other grid operator)",
+    PROVIDER_ENVIEW_PORTAL: "enVIEW portal (other grid operator)",
 }
 
 # Options
@@ -121,6 +126,7 @@ __all__ = [
     "CONF_COUNTRY_CODE",
     "CONF_DSMR_VERSION",
     "CONF_ENCRYPTION_KEY",
+    "CONF_ENVIEW_HOST",
     "CONF_GPNR",
     "CONF_HISTORY",
     "CONF_MARKET_AREA",
@@ -148,6 +154,7 @@ __all__ = [
     "PROVIDER_DSMR",
     "PROVIDER_ENERGIEDATEN",
     "PROVIDER_ENERGYLIVE",
+    "PROVIDER_ENVIEW_PORTAL",
     "PROVIDER_EWERK_GOESTING",
     "PROVIDER_LINZ_NETZ",
     "PROVIDER_MEIN_PORTAL",

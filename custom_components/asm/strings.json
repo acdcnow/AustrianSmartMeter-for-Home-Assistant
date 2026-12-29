@@ -24,12 +24,40 @@
           "gpnr": "Customer number (GPNR, 8 digits)",
           "username": "Username (Email)",
           "password": "Password",
-          "portal_host": "Portal address (mein-portal.at)"
+          "portal_host": "Portal address (mein-portal.at)",
+          "enview_host": "Portal address (enVIEW)"
         },
         "data_description": {
           "gpnr": "The customer number the API key was created for, as shown in the service portal.",
           "baudrate": "The speed of the P1 interface. *Automatic* uses the rate of the chosen DSMR version: 115200 baud from DSMR 4 on (including Q3D and the Sagemcom T210-D-R), 9600 baud for DSMR 2.2. A `socket://` reader ignores it; change it only if your meter's port differs.",
-          "portal_host": "The address of your grid operator's mein-portal.at portal, for example https://kindberg-davidvo.mein-portal.at/kundenportal."
+          "portal_host": "The address of your grid operator's mein-portal.at portal, for example https://kindberg-davidvo.mein-portal.at/kundenportal.",
+          "enview_host": "The address of your grid operator's enVIEW portal, for example https://<operator>/enVIEW.Portal/."
+        }
+      },
+      "reauth_confirm": {
+        "title": "Re-authenticate",
+        "description": "Please enter your updated credentials for **{provider_name}**.",
+        "data": {
+          "api_key": "API Key",
+          "port": "Port (e.g. /dev/ttyUSB0 or socket://host:23)",
+          "dsmr_version": "DSMR version",
+          "encryption_key": "Decryption key (encrypted meters only)",
+          "baudrate": "Baud rate (P1 port)",
+          "market_area": "Market area",
+          "token": "Selectra API token (bearer)",
+          "country_code": "Country code (e.g. at)",
+          "postcode": "Postcode",
+          "gpnr": "Customer number (GPNR, 8 digits)",
+          "username": "Username (Email)",
+          "password": "Password",
+          "portal_host": "Portal address (mein-portal.at)",
+          "enview_host": "Portal address (enVIEW)"
+        },
+        "data_description": {
+          "gpnr": "The customer number the API key was created for, as shown in the service portal.",
+          "baudrate": "The speed of the P1 interface. *Automatic* uses the rate of the chosen DSMR version: 115200 baud from DSMR 4 on (including Q3D and the Sagemcom T210-D-R), 9600 baud for DSMR 2.2. A `socket://` reader ignores it; change it only if your meter's port differs.",
+          "portal_host": "The address of your grid operator's mein-portal.at portal, for example https://kindberg-davidvo.mein-portal.at/kundenportal.",
+          "enview_host": "The address of your grid operator's enVIEW portal, for example https://<operator>/enVIEW.Portal/."
         }
       },
       "qualification": {
@@ -62,10 +90,12 @@
       "no_metering_points": "Choose at least one metering point.",
       "metering_points_not_listed": "Salzburg Netz did not answer the request for your metering points (the log has the reason), so the API key is not checked yet. Enter the metering points by hand, or close this dialog and try again later.",
       "customer_number_refused": "Salzburg Netz refused the request for this customer number (the log has the reason). Check the customer number, and that the API key was created for it.",
-      "invalid_host": "Enter a valid https address of a mein-portal.at portal."
+      "invalid_host": "Enter a valid https address of the customer portal."
     },
     "abort": {
-      "already_configured": "This account is already configured."
+      "already_configured": "This account is already configured.",
+      "reauth_successful": "Re-authentication was successful.",
+      "reauth_failed": "Re-authentication failed. Remove and add the integration again."
     }
   },
   "options": {
@@ -74,11 +104,21 @@
         "title": "Austria Smartmeter Options",
         "data": {
           "scan_interval": "Update Interval (minutes)",
-          "scan_interval_seconds": "Update Interval (seconds)"
+          "scan_interval_seconds": "Update Interval (seconds)",
+          "metering_points": "Metering points",
+          "reread_days": "Days each update reads again",
+          "history": "History of the first import",
+          "portal_host": "Portal address (mein-portal.at)",
+          "enview_host": "Portal address (enVIEW)"
         },
         "data_description": {
           "scan_interval": "The time between two updates, in minutes (at least 60).",
-          "scan_interval_seconds": "The time between two updates, in seconds (at least 10). energyLIVE and the DSMR customer interface read the meter on every update; the portals publish at most once a day."
+          "scan_interval_seconds": "The time between two updates, in seconds (at least 10). energyLIVE and the DSMR customer interface read the meter on every update; the portals publish at most once a day.",
+          "metering_points": "Only the selected metering points are read. Leave empty to read all. The list comes from the last successful update; if the integration is not loaded, enter identifiers separated by commas.",
+          "reread_days": "Each update reads this many past days again to pick up corrected values. At least 2 days, at most 14.",
+          "history": "How far back the first statistics import reads. Only used while a metering point has no statistics yet.",
+          "portal_host": "The https address of your operator's mein-portal.at portal, for example https://kindberg-davidvo.mein-portal.at/kundenportal.",
+          "enview_host": "The https address of your operator's enVIEW portal."
         }
       },
       "salzburgnetz": {
@@ -100,7 +140,8 @@
     },
     "error": {
       "invalid_metering_points": "Enter 33-character metering points (AT…) or 10-digit facility numbers (003…), separated by commas.",
-      "no_metering_points": "Choose at least one metering point."
+      "no_metering_points": "Choose at least one metering point.",
+      "invalid_host": "Enter a valid https address of the customer portal."
     }
   },
   "selector": {

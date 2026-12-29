@@ -6,6 +6,36 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 The current line requires **Home Assistant 2026.9** or newer.
 
+## [1.5.1-beta.2] - 2026-12-29
+
+### Added
+
+* **Configurable enVIEW portal provider** (`enview_portal`). Small grid operators using
+  an IDSpecto enVIEW customer portal can be added by entering the portal address; the
+  existing enVIEW client is reused with the operator's host and branding, and the address
+  is validated and normalised.
+* **Re-authentication flow.** When a portal rejects the stored credentials, Home Assistant
+  now offers to re-authenticate the existing config entry instead of showing an update
+  error until the entry is removed and added again. Existing options and statistics are
+  preserved; Selectra re-authenticates with a new token only.
+* **Options for the regional providers.** Stromnetz Graz, Netz Burgenland, LINZ NETZ, Netz
+  Oberösterreich, E-Werk Gösting, Stadtwerke Amstetten, mein-portal.at and enVIEW can
+  select metering points, configure the re-read window and history depth, and change the
+  portal address for the configurable white-label providers.
+* **Shared history and selection helpers** in `api/reading_builders.py`; the clients now
+  accept `reread_days`, `history` and `metering_points` from entry options.
+* **Tests for re-authentication, regional options, metering-point selection, history
+  builders and the coordinator/recorder statistics path.** Daily-only fallback readings
+  are verified to stay out of the long-term statistics.
+
+### Changed
+
+* `LINZ NETZ` metering-point metadata no longer exposes the portal username.
+* Regional providers default to a one-year first statistics import (bounded by the portal
+  history boundary) while the poll window remains adjustable.
+* README, `info.md`, ACD and SDD document the enVIEW portal, re-authentication and the new
+  options.
+
 ## [1.5.1-beta.1] - 2026-12-29
 
 ### Added
