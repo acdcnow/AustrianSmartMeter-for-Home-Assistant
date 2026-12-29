@@ -1,32 +1,45 @@
 # Austria Smartmeter for Home Assistant
 
-**Version 1.5.0** · Requires Home Assistant **2026.9** or newer
+**Version 1.5.1-beta.1 (pre-release)** · Requires Home Assistant **2026.9** or newer
 
 Custom integration for Austrian smart meters. It reads electricity and gas consumption,
 feed-in, instantaneous power, market prices and tariff planning data from grid operator
 portals, API platforms, a local P1 interface and public price feeds, and provides the
 entities and long-term statistics used by the Home Assistant Energy dashboard.
 
-## New in 1.5.0
+## New in 1.5.1-beta.1
 
-- **Salzburg Netz gas metering support (issue #19):** gas metering points (`AT900…`) use
-  the customer-wide `readings` and `consumption` categories instead of electricity load
-  profiles.
-- **Gas Meter Reading** sensor in m³ with consumption since the previous reading and latest
-  bill attributes.
-- Billed gas energy in kWh imported as `asm:<metering point>_gas_energy` for the Energy
-  dashboard.
-- **New interactive [README](README.md)** with topic jump navigation and expandable
-  provider/troubleshooting sections, plus new architecture and design documents:
-  [ACD](docs/ACD.md) and [SDD](docs/SDD.md).
+- **Stromnetz Graz:** unofficial portal client with 15-minute values after opt-in and a
+  daily sensor fallback.
+- **Netz Burgenland:** enVIEW portal client for 15-minute/daily consumption and feed-in
+  across linked accounts.
+- **LINZ NETZ:** Keycloak/JSF CSV export client for quarter-hour values (or daily
+  fallback) and long-term statistics.
+- **Netz Oberösterreich:** eService Keycloak client for 15-minute consumption profiles
+  and gas profiles in kWh.
+- **mein-portal.at (other grid operator):** enter the portal address to use the existing
+  white-label client for more small Austrian grid operators.
+- **Mocked client and flow tests** for all new providers; no live portal credentials are
+  used.
+- Updated interactive [README](README.md), [ACD](docs/ACD.md) and [SDD](docs/SDD.md).
+
+The Salzburg Netz gas metering support from 1.5.0 remains included: gas points (`AT900…`)
+use the customer-wide `readings` and `consumption` categories, expose a **Gas Meter
+Reading** sensor in m³ and import billed gas energy as
+`asm:<metering point>_gas_energy`.
 
 ## Supported providers
 
 - Wiener Netze
 - Netz Niederösterreich (EVN), including energy community data
 - Salzburg Netz — electricity load profiles and gas meter readings/bills
+- Stromnetz Graz
+- Netz Burgenland
+- LINZ NETZ
+- Netz Oberösterreich
 - E-Werk Gösting
 - Stadtwerke Amstetten
+- mein-portal.at (other small grid operators, configurable portal address)
 - energyLIVE (smartENERGY)
 - energiedaten.at
 - DSMR / P1 customer interface (local)

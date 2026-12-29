@@ -2,8 +2,8 @@
 
 **Project:** Austria Smartmeter for Home Assistant  
 **Integration domain:** `asm`  
-**Version:** `1.5.0`  
-**Status:** Released  
+**Version:** `1.5.1-beta.1`  
+**Status:** Pre-release  
 **Last updated:** 2026-12-29
 
 This document specifies how the integration is built: modules, data models, provider
@@ -29,10 +29,11 @@ contracts, reading shapes, statistics, entities, flows, and tests. Read the
 | `custom_components/asm/flows/<provider>.py` | Provider-specific credentials, extra steps, entry data, checks and options | `flows.base`, provider clients |
 | `custom_components/asm/api/base.py` | `SmartmeterClient` abstract interface | stdlib |
 | `custom_components/asm/api/client.py` | `get_client(provider, data)` factory | provider clients, `const` |
+| `custom_components/asm/api/reading_builders.py` | Shared reading dictionaries, complete-day totals, interval/daily builders and statistic IDs | stdlib only |
 | `custom_components/asm/api/errors.py` | Exception hierarchy | stdlib |
 | `custom_components/asm/api/constants.py` | Wiener Netze legacy constants/enums | stdlib |
 | `custom_components/asm/api/dsmr_versions.py` | DSMR version/label/serial-setting tables | stdlib only |
-| `custom_components/asm/api/client_*.py` | Provider-specific adapters | `base`, `errors`, stdlib, provider dependencies |
+| `custom_components/asm/api/client_*.py` | Provider-specific adapters (including regional and white-label portal clients) | `base`, `errors`, `reading_builders`, stdlib, provider dependencies |
 | `custom_components/asm/manifest.json` | Integration metadata, requirements and version | — |
 | `custom_components/asm/strings.json`, `translations/*.json` | Config/options UI text in English, German, Spanish, French, Italian | — |
 | `docs/ACD.md`, `docs/SDD.md` | Architecture and design documentation | — |
@@ -69,9 +70,15 @@ Every entry has:
 | Salzburg Netz | `salzburgnetz` | api_key, gpnr | metering_points | `salzburgnetz_<gpnr lower>` |
 | E-Werk Gösting | `ewerk_goesting` | username, password | — | `ewerk_goesting_<username lower>` |
 | Stadtwerke Amstetten | `stadtwerke_amstetten` | username, password | — | `stadtwerke_amstetten_<username lower>` |
+| Stromnetz Graz | `stromnetz_graz` | username, password | — | `stromnetz_graz_<username lower>` |
+| Netz Burgenland | `netz_burgenland` | username, password | — | `netz_burgenland_<username lower>` |
+| LINZ NETZ | `linz_netz` | username, password | — | `linz_netz_<username lower>` |
+| Netz Oberösterreich | `netz_oberoesterreich` | username, password | — | `netz_oberoesterreich_<username lower>` |
+| mein-portal.at (other operator) | `mein_portal` | portal_host, username, password | — | `mein_portal_<hostname>_<username lower>` |
 
-`PROVIDER_STROMNETZ_GRAZ` is reserved in `const.py` but not in `PROVIDERS`, not registered
-in `PROVIDER_FLOWS` and not selectable.
+Every provider in `PROVIDERS` is registered in `PROVIDER_FLOWS`; `portal_host` is
+normalised to the `https://<host>` origin of a `*.mein-portal.at` address before the
+entry is stored.
 
 ### 2.3 Options
 
@@ -115,14 +122,18 @@ Salzburg `input` fields:
 | `consumptions() -> list[dict]` | Optional ready-made daily/period statistics; defaults to `[]`. |
 | `historical_data(zaehlpunktnummer, date_from=None, date_until=None) -> list[dict]` | Read current/historical readings for one metering point. |
 
-`history_months_per_read` defaults to 1; Salzburg sets 3.
+`history_months_per_read` defaults to 1; Salzburg and Netz Burgenland set 3, LINZ NETZ
+sets 36 (one CSV export covers up to three years).
 
 ### 3.2 Client factory
 
 `api/client.py:get_client(provider, data)` dispatches to:
 
-* `NetzNoeClient`, `EwerkGoestingClient`, `StadtwerkeAmstettenClient` — username/password
-  portal clients;
+* `NetzNoeClient`, `EwerkGoestingClient`, `StadtwerkeAmstettenClient`,
+  `StromnetzGrazClient`, `NetzBurgenlandClient`, `LinzNetzClient`,
+  `NetzOberoesterreichClient` — username/password portal clients;
+* `GenericMeinPortalClient` — configurable `portal_host` + username/password for
+  `*.mein-portal.at` portals;
 * `EnergyliveClient`, `EnergiedatenAtClient` — API-key clients;
 * `AwattarClient` — market-area client;
 * `SelectraClient` — token + qualified inputs/label;
@@ -163,8 +174,33 @@ Coordinator mapping:
 | `SelectraClient` | Bearer token; qualification questionnaire + `/planning/prices` | Tariff price in ct/kWh with next band and period attributes; feed-in price | Plan cached until `next_update`; quota headers parsed; expired plan still served with `plan_expired`; questionnaire driven by flow |
 | `SalzburgNetzClient` | POST-only Bearer API; GPNR + optional ZP/AB/BIS/FORMAT | Electricity: 15-minute profile readings (`QUARTER_HOUR`, Wh), interval statistics. Gas: yearly m³ meter reading + billed periods | Checkbox metering points, tolerant JSON/field lookup, daily caches, per-point/category throttles, login/key checks once/day, three-year history floor, gas routing described below |
 | `EwerkGoestingClient` / `StadtwerkeAmstettenClient` | mein-portal.at Next.js RSC login and pages; action-ID discovery | Latest settled day consumption/production in Wh; 15-minute interval statistics for long-term history | RSC `Next-Action` login, session cookie refresh, assets discovery, 30-day QH windows, `settles_at` at 12:00 next day, 12:05 refresh, history from contract start |
+| `GenericMeinPortalClient` | Same mein-portal.at Next.js RSC flow with a user-entered `portal_host` | Same as E-Werk Gösting | Host validated/normalised to a `*.mein-portal.at` https origin; per-instance branding; no separate parser |
+| `StromnetzGrazClient` | Web portal JSON API, email/password login, JWT bearer token | `OptIn`: 15-minute consumption intervals (`QUARTER_HOUR`, Wh); `OptMiddle`: daily consumption (`DAY`, Wh, no statistic) | JWT expiry parsing and re-login once on 401/403; `readingsAvailableSince` metadata rounded up to a quarter; 31-day request chunks; `interval_minutes=15`; `asm:<meterPointID>_consumption` |
+| `NetzBurgenlandClient` | enVIEW API, `POST api/account/login`, linked-account bearer tokens | 15-minute consumption/feed-in intervals (`QUARTER_HOUR`, Wh); daily series fallback (`DAY`, Wh, no statistic) | Multi-account/multi-meter discovery; value identifiers classified by `1.8`/`2.8` prefix and `H15`/`H24`/interval; token re-login on 401/403; `asm:<metering point>_consumption`/`_production` |
+| `LinzNetzClient` | Keycloak SSO login, JSF/PrimeFaces page, CSV export | Quarter-hour consumption intervals (`QUARTER_HOUR`, Wh); daily CSV fallback (`DAY`, Wh, no statistic) | Portal form flow (`open`/`login`/`switch`/`show`/`export`); CSV parsing with DST fold; stable `portal changed (<code>)` errors; `asm:linznetz_<hash>_consumption`; 3-year history |
+| `NetzOberoesterreichClient` | Keycloak OIDC authorization-code flow with PKCE, session XSRF cookie, JSON API | 15-minute/hourly consumption intervals (`QUARTER_HOUR`/`CONSUMPTION`, Wh); gas profiles in kWh; daily fallback (`DAY`, Wh, no statistic) | Dashboard/POD-detail discovery; active contract account; `ACTIVE_CURRENT` or `GAS_IN_KWH` profile types; 7-day poll re-read; 12-month history; `asm:<metering point>_consumption`/`_gas_consumption` |
 
-### 4.1 Salzburg Netz gas extension (1.5.0)
+### 4.1 Regional providers and daily fallback
+
+* `Stromnetz Graz` uses `getMeterReadingMetaData` to honour the portal's
+  `readingsAvailableSince` boundary and filters interval starts so a quarter ending at the
+  request start cannot overwrite the previous hour. `OptMiddle` meters receive a daily
+  reading only.
+* `Netz Burgenland` maps each value identifier to consumption (`1-0:1.8.*`) or feed-in
+  (`1-0:2.8.*`) and prefers a 15-minute series; when no 15-minute values exist it sums the
+  daily series per local day and builds a `DAY` reading.
+* `LINZ NETZ` parses export CSV files locally. Quarter-hour timestamps are Vienna local
+  time without offset; a repeated October hour is resolved by row order. The export always
+  returns the last shown result, so the client switches, shows and then exports.
+* `NetzOberoesterreichClient` logs in through Keycloak PKCE, obtains the `XSRF-TOKEN`
+  cookie from `GET service/v1.0/session`, discovers active points of delivery through the
+  dashboard and `podDetail`, and requests profile values in the
+  `[{"profileValues": [...]}]` shape. Granularity is inferred from timestamp spacing.
+* All four use `api/reading_builders.py`. Readings with 15-minute or hourly intervals carry
+  `statistic_id` and complete-day `messwerte`; daily fallbacks carry no `statistic_id` and
+  no intervals, so no artificial hourly distribution reaches the Energy dashboard.
+
+### 4.2 Salzburg Netz gas extension (1.5.0)
 
 * **Detection:** `_is_gas_metering_point(identifier, info)` is true when a 33-character
   metering point does not start with `AT004000`, or when known contract rows have
@@ -246,7 +282,7 @@ A reading is a dictionary with:
 | `statistic_id` | str | External long-term statistic ID; when present the entity gets no state class |
 | `statistic_name` | str | Display name for statistic metadata |
 | `history_start` | ISO date | First day from which first import reads history |
-| `intervals` | list[dict] | `{"start": ISO, "wh": float, "status": ...}` for interval statistics |
+| `intervals` | list[dict] | `{"start": ISO, "end": ISO, "wh": float, "status": ...}` for interval statistics |
 | `billed_periods` | list[dict] | `{"from": ISO date, "until": ISO date, "kwh": float}` for gas statistics |
 | `error` | str | Optional per-reading error marker for importer |
 
@@ -403,7 +439,12 @@ hashes the key for the unique ID and masks the entry label.
 
 ### 9.2 Provider-specific flows
 
-* **Wiener Netze / Netz Niederösterreich / mein-portal providers** — defaults.
+* **Wiener Netze / Netz Niederösterreich / Stromnetz Graz / Netz Burgenland / LINZ NETZ /
+  Netz Oberösterreich / mein-portal providers** — defaults (username and password).
+* **mein-portal.at (other grid operator)** — `portal_host`, username and password; the
+  host is validated as a `*.mein-portal.at` URL and normalised to its https origin; an
+  invalid address shows the `invalid_host` error on the field. Entry title and unique ID
+  use the portal hostname (and username), never the password.
 * **energiedaten.at / energyLIVE** — `ApiKeyProviderFlow`.
 * **aWATTar** — market-area dropdown; entry label is market name.
 * **DSMR** — port, version dropdown (`VERSION_LABELS`), optional encryption key, baud rate
@@ -425,6 +466,7 @@ hashes the key for the unique ID and masks the entry label.
 * `invalid_auth`, `cannot_connect`, `cannot_connect_local`, `unknown`, `no_contracts`.
 * `invalid_metering_points`, `no_metering_points`, `metering_points_not_listed`,
   `customer_number_refused` (Salzburg).
+* `invalid_host` (mein-portal.at portal address field).
 * Selectra qualification-specific errors are defined in its flow/texts.
 
 Translations live in `strings.json` and `translations/{en,de,es,fr,it}.json`; English
@@ -471,6 +513,11 @@ Test files (pytest, `pytest-homeassistant-custom-component`):
 | `test_salzburgnetz_flow.py` | Setup/options checkboxes, labels, validation, device removal, translations |
 | `test_salzburgnetz_earlier_entries.py` | Backward compatibility of 1.2.2 entries |
 | `test_salzburgnetz_gas.py` | Gas detection/routing, readings/bills parsing, caching, gas sensor, recorder-backed billed statistics |
+| `test_stromnetzgraz_client.py` | Graz JWT login, installation listing, opt-state routing, interval/daily readings, metadata quarter rounding |
+| `test_netzburgenland_client.py` | enVIEW login, linked accounts, 15-minute/daily values, feed-in, token re-login |
+| `test_linznetz_client.py` | Keycloak form login, JSF switch/show/export sequence, CSV DST parsing, daily fallback, portal-change errors |
+| `test_netzoberoesterreich_client.py` | Keycloak PKCE flow, XSRF session, dashboard/pod discovery, profile parsing, daily fallback, gas profile |
+| `test_mein_portal_generic.py` | Host validation/normalisation, generic client construction, existing provider hosts, factory |
 | `test_statistics_history.py` | History read chunking, empty/refused months, statistic billing acceptance |
 
 Commands:
@@ -484,18 +531,20 @@ python -m venv .venv
 The HA test harness imports Unix-only modules; full suite runs under Linux/WSL. On
 Windows, individual client tests that avoid HA fixtures can run with
 `--noconftest -p no:homeassistant`; the HA-dependent suite requires compatibility stubs.
-At release 1.5.0 the suite contains 170 tests and passes.
+At the 1.5.1-beta.1 pre-release the suite contains 230 tests and passes (170 at 1.5.0).
 
 ---
 
 ## 12. Release and versioning
 
-* The version lives in `custom_components/asm/manifest.json`; release 1.5.0 sets
-  `"version": "1.5.0"`.
-* `CHANGELOG.md` follows Keep a Changelog and Semantic Versioning; the 1.5.0 entry
-  records the Salzburg Netz gas support (issue #19) and the new documentation set.
-* Release tags use the bare version (`1.5.0`) like previous releases; GitHub releases are
-  created from the tag with release notes derived from the changelog.
+* The version lives in `custom_components/asm/manifest.json`; the current pre-release sets
+  `"version": "1.5.1-beta.1"`.
+* `CHANGELOG.md` follows Keep a Changelog and Semantic Versioning; the 1.5.1-beta.1 entry
+  records the regional provider adapters and configurable mein-portal.at support, while
+  the 1.5.0 entry records the Salzburg Netz gas support (issue #19) and documentation set.
+* Release tags use the bare version (`1.5.0`, `1.5.1-beta.1`) like previous releases;
+  GitHub releases are created from the tag with release notes derived from the changelog.
+  A version with a `-beta.N` suffix is published as a GitHub pre-release.
 * Documentation files to keep in sync for a release:
   * `README.md` — interactive user guide with topic jump links.
   * `info.md` — short Marketplace/HACS summary.

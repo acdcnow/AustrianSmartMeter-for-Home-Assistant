@@ -42,6 +42,10 @@ CONF_SELECTRA_LABEL = "offer_label"
 CONF_GPNR = "gpnr"
 CONF_METERING_POINTS = "metering_points"
 
+# Small grid operators that use a white-label mein-portal.at customer portal.
+# The customer enters the portal address shown on the operator's website.
+CONF_PORTAL_HOST = "portal_host"
+
 # Salzburg Netz settings: how many past days each poll reads again, and how far back
 # the first statistics import reads.
 CONF_REREAD_DAYS = "reread_days"
@@ -59,6 +63,10 @@ PROVIDER_SALZBURGNETZ = "salzburgnetz"
 PROVIDER_EWERK_GOESTING = "ewerk_goesting"
 PROVIDER_STADTWERKE_AMSTETTEN = "stadtwerke_amstetten"
 PROVIDER_STROMNETZ_GRAZ = "stromnetz_graz"
+PROVIDER_NETZ_BURGENLAND = "netz_burgenland"
+PROVIDER_LINZ_NETZ = "linz_netz"
+PROVIDER_NETZ_OBEROESTERREICH = "netz_oberoesterreich"
+PROVIDER_MEIN_PORTAL = "mein_portal"
 
 PROVIDERS = {
     PROVIDER_WIENER_NETZE: "Wiener Netze",
@@ -71,7 +79,11 @@ PROVIDERS = {
     PROVIDER_SALZBURGNETZ: "Salzburg Netz",
     PROVIDER_EWERK_GOESTING: "E-Werk Gösting",
     PROVIDER_STADTWERKE_AMSTETTEN: "Stadtwerke Amstetten",
-    # PROVIDER_STROMNETZ_GRAZ: "Stromnetz Graz", # In Entwicklung
+    PROVIDER_STROMNETZ_GRAZ: "Stromnetz Graz",
+    PROVIDER_NETZ_BURGENLAND: "Netz Burgenland",
+    PROVIDER_LINZ_NETZ: "LINZ NETZ",
+    PROVIDER_NETZ_OBEROESTERREICH: "Netz Oberösterreich",
+    PROVIDER_MEIN_PORTAL: "mein-portal.at (other grid operator)",
 }
 
 # Options
@@ -114,6 +126,7 @@ __all__ = [
     "CONF_MARKET_AREA",
     "CONF_METERING_POINTS",
     "CONF_PASSWORD",
+    "CONF_PORTAL_HOST",
     "CONF_POSTCODE",
     "CONF_PROVIDER",
     "CONF_REREAD_DAYS",
@@ -136,7 +149,11 @@ __all__ = [
     "PROVIDER_ENERGIEDATEN",
     "PROVIDER_ENERGYLIVE",
     "PROVIDER_EWERK_GOESTING",
+    "PROVIDER_LINZ_NETZ",
+    "PROVIDER_MEIN_PORTAL",
+    "PROVIDER_NETZ_BURGENLAND",
     "PROVIDER_NETZ_NOE",
+    "PROVIDER_NETZ_OBEROESTERREICH",
     "PROVIDER_SALZBURGNETZ",
     "PROVIDER_SELECTRA",
     "PROVIDER_STADTWERKE_AMSTETTEN",

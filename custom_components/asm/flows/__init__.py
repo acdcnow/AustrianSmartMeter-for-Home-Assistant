@@ -11,7 +11,11 @@ from .dsmr import DsmrFlow
 from .energiedaten import EnergiedatenFlow
 from .energylive import EnergyliveFlow
 from .ewerk_goesting import EwerkGoestingFlow
+from .linz_netz import LinzNetzFlow
+from .mein_portal import MeinPortalFlow
+from .netz_burgenland import NetzBurgenlandFlow
 from .netz_noe import NetzNoeFlow
+from .netz_oberoesterreich import NetzOberoesterreichFlow
 from .salzburgnetz import (
     SalzburgNetzConfigFlowMixin,
     SalzburgNetzFlow,
@@ -19,6 +23,7 @@ from .salzburgnetz import (
 )
 from .selectra import SelectraConfigFlowMixin, SelectraFlow
 from .stadtwerke_amstetten import StadtwerkeAmstettenFlow
+from .stromnetz_graz import StromnetzGrazFlow
 from .wiener_netze import WienerNetzeFlow
 
 PROVIDER_FLOWS: dict[str, ProviderFlow] = {
@@ -34,6 +39,11 @@ PROVIDER_FLOWS: dict[str, ProviderFlow] = {
         SalzburgNetzFlow(),
         EwerkGoestingFlow(),
         StadtwerkeAmstettenFlow(),
+        StromnetzGrazFlow(),
+        NetzBurgenlandFlow(),
+        LinzNetzFlow(),
+        NetzOberoesterreichFlow(),
+        MeinPortalFlow(),
     )
 }
 

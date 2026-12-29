@@ -32,8 +32,13 @@ from .const import (
     PROVIDER_ENERGIEDATEN,
     PROVIDER_ENERGYLIVE,
     PROVIDER_EWERK_GOESTING,
+    PROVIDER_LINZ_NETZ,
+    PROVIDER_MEIN_PORTAL,
+    PROVIDER_NETZ_BURGENLAND,
     PROVIDER_NETZ_NOE,
+    PROVIDER_NETZ_OBEROESTERREICH,
     PROVIDER_STADTWERKE_AMSTETTEN,
+    PROVIDER_STROMNETZ_GRAZ,
     PROVIDER_WIENER_NETZE,
 )
 from .coordinator import AustriaSmartMeterCoordinator
@@ -81,6 +86,26 @@ _PROVIDER_PORTALS = {
     PROVIDER_STADTWERKE_AMSTETTEN: (
         "Stadtwerke Amstetten",
         "https://amstetten-dav.mein-portal.at/bkp/login",
+    ),
+    PROVIDER_STROMNETZ_GRAZ: (
+        "Stromnetz Graz",
+        "https://webportal.stromnetz-graz.at/",
+    ),
+    PROVIDER_NETZ_BURGENLAND: (
+        "Netz Burgenland",
+        "https://smartmeter.netzburgenland.at/enview/enView.Portal/",
+    ),
+    PROVIDER_LINZ_NETZ: (
+        "LINZ NETZ",
+        "https://services.linznetz.at/verbrauchsdateninformation/consumption.jsf",
+    ),
+    PROVIDER_NETZ_OBEROESTERREICH: (
+        "Netz Oberösterreich",
+        "https://eservice.netzooe.at/app/",
+    ),
+    PROVIDER_MEIN_PORTAL: (
+        "mein-portal.at",
+        "https://www.mein-portal.at/",
     ),
 }
 

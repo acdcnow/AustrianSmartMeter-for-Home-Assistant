@@ -6,7 +6,7 @@
 
 **Electricity, gas, prices and tariffs for your Home Assistant Energy dashboard.**
 
-[![Version](https://img.shields.io/badge/version-1.5.0-2ea44f?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.5.1--beta.1-orange?style=flat-square)](CHANGELOG.md)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.9%2B-41BDF5?style=flat-square)](https://www.home-assistant.io/)
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
 
@@ -14,11 +14,12 @@
 
 </div>
 
-> **New in 1.5.0 — Salzburg Netz gas metering is here.** Gas meters (`AT900…`) no longer
-> hit electricity load-profile endpoints. They get a **Gas Meter Reading** sensor in m³ and
-> their billed gas periods are imported as the long-term statistic
-> `asm:<metering point>_gas_energy` for the Energy dashboard. See
-> [Salzburg Netz](#provider-salzburg) and the [1.5.0 changelog](CHANGELOG.md#150---2026-12-29).
+> **Pre-release 1.5.1 beta 1 — more Austrian grid operators.** This pre-release adds
+> **Stromnetz Graz**, **Netz Burgenland**, **LINZ NETZ**, **Netz Oberösterreich** and a
+> configurable **mein-portal.at** option for other small grid operators, next to the
+> **Salzburg Netz gas metering** added in 1.5.0. See the
+> [supported providers](#topic-providers) and the
+> [1.5.1-beta.1 changelog](CHANGELOG.md).
 
 <a id="topic-start" name="topic-start"></a>
 
@@ -44,6 +45,11 @@
 | Wiener Netze portal | User name and password | [Wiener Netze](#provider-wiener-netze) |
 | Netz Niederösterreich (EVN) portal | User name and password | [Netz Niederösterreich](#provider-netz-noe) |
 | Salzburg Netz API | API key + 8-digit customer number (GPNR) | [Salzburg Netz](#provider-salzburg) |
+| Stromnetz Graz portal | Portal e-mail and password | [Stromnetz Graz](#provider-stromnetz-graz) |
+| Netz Burgenland portal | Username or e-mail and password | [Netz Burgenland](#provider-netz-burgenland) |
+| LINZ NETZ Serviceportal | Serviceportal username and password | [LINZ NETZ](#provider-linz-netz) |
+| Netz Oberösterreich eService | eService username and password | [Netz Oberösterreich](#provider-netz-oberoesterreich) |
+| Other small grid operator on mein-portal.at | Portal address, e-mail and password | [mein-portal.at](#provider-mein-portal) |
 | energyLIVE (smartENERGY) | API key | [energyLIVE](#provider-energylive) |
 | energiedaten.at | API key with `smart-meters:read` and `data:read` | [energiedaten.at](#provider-energiedaten) |
 | Local P1 / DSMR port | Port, DSMR version, optional decryption key | [DSMR / P1](#provider-dsmr) |
@@ -96,6 +102,11 @@ portal data.
 | [Wiener Netze](#provider-wiener-netze) | Grid operator portal | User name, password | Cumulative consumption/feed-in (Wh) |
 | [Netz Niederösterreich (EVN)](#provider-netz-noe) | Grid operator portal | User name, password | Daily consumption (Wh), energy community split |
 | [Salzburg Netz](#provider-salzburg) | Grid operator API | API key, customer number (GPNR) | 15-minute load profiles; gas readings and bills |
+| [Stromnetz Graz](#provider-stromnetz-graz) | Grid operator portal (unofficial JSON API) | Portal e-mail, password | 15-minute or daily consumption (Wh) |
+| [Netz Burgenland](#provider-netz-burgenland) | Grid operator portal (enVIEW API) | Username or e-mail, password | 15-minute/daily consumption and feed-in (Wh) |
+| [LINZ NETZ](#provider-linz-netz) | Grid operator portal (Keycloak/JSF CSV) | Serviceportal username, password | 15-minute or daily consumption (Wh) |
+| [Netz Oberösterreich](#provider-netz-oberoesterreich) | Grid operator portal (Keycloak/JSON API) | eService username, password | 15-minute consumption (and gas in kWh where available) |
+| [mein-portal.at (other grid operator)](#provider-mein-portal) | White-label portal | Portal address, e-mail, password | Settled daily values and 15-minute statistics |
 | [energyLIVE (smartENERGY)](#provider-energylive) | Meter gateway API | API key | Cumulative consumption/feed-in, instantaneous power |
 | [energiedaten.at](#provider-energiedaten) | Data platform API | API key | Daily consumption/feed-in (Wh) |
 | [DSMR / P1](#provider-dsmr) | Local interface | Port, DSMR version, optional key | Cumulative registers and instantaneous power |
@@ -103,7 +114,12 @@ portal data.
 | [aWATTar](#provider-awattar) | Market price feed | Market area | Current day-ahead price (ct/kWh) |
 | [Selectra](#provider-selectra) | Tariff planning API | Token, country, postcode | Current tariff band (ct/kWh) |
 
-Stromnetz Graz is not implemented yet.
+Stromnetz Graz, Netz Burgenland, LINZ NETZ, Netz Oberösterreich and the generic
+mein-portal.at option were added in the **1.5.1-beta.1 pre-release**. They use
+undocumented or white-label portal endpoints rather than a documented public API. Their
+adapters are developed and tested with mocked portal responses; a portal redesign can
+break them, in which case the integration logs a clear error instead of publishing wrong
+values.
 
 <a id="provider-wiener-netze" name="provider-wiener-netze"></a>
 
@@ -214,6 +230,136 @@ electricity load profiles only. Gas readings and bills are read once a day.
 
 </details>
 
+<a id="provider-stromnetz-graz" name="provider-stromnetz-graz"></a>
+
+### Stromnetz Graz
+
+Stromnetz Graz (Graz, network area `AT008100`) publishes smart meter values in its
+customer web portal. The integration uses the portal's own JSON endpoints; this is an
+unofficial API without a public specification.
+
+<details>
+<summary><strong>Setup and details</strong></summary>
+
+1. Log in to the [Stromnetz Graz web portal](https://webportal.stromnetz-graz.at/) and
+   check the smart meter opt-in state of your meter point.
+2. Add the integration, select **Stromnetz Graz** and enter the portal e-mail address and
+   password.
+
+* **Opt-in (15-minute values):** every metering point becomes a device. Quarter-hour
+  consumption is imported as `asm:<meterPointID>_consumption` with its real timestamps;
+  the first import reads the history the portal has since `readingsAvailableSince`, at
+  most three years back.
+* **Opt-middle (daily values only):** the sensor shows the latest daily consumption in
+  Wh, but no long-term statistic is created. Enable 15-minute values in the portal to use
+  the meter in the Energy dashboard.
+* **Opt-out or no opt state:** the metering point is still listed with its state, but no
+  values are read.
+* Electricity only. The portal publishes values about once a day, so the newest complete
+  day usually lags by one day.
+
+The portal may reject requests that start before `readingsAvailableSince`; the client
+rounds the start up to the next quarter hour. If the portal changes its responses, the
+log names the failing endpoint instead of showing wrong consumption values.
+
+</details>
+
+<a id="provider-netz-burgenland" name="provider-netz-burgenland"></a>
+
+### Netz Burgenland
+
+Netz Burgenland (network area `AT009000`) uses the enVIEW smart meter portal. The
+integration reads the portal's linked accounts, metering points and value series through
+its internal API.
+
+<details>
+<summary><strong>Setup and details</strong></summary>
+
+1. Check in the [Netz Burgenland smart meter portal](https://smartmeter.netzburgenland.at/enview/enView.Portal/)
+   that your smart meter is active and, for 15-minute values, that **Aktivierung Opt-In**
+   is enabled under **Zustimmungen**.
+2. Add the integration, select **Netz Burgenland** and enter the portal username or
+   e-mail address and password.
+
+The adapter reads all linked accounts and metering points of the login. It supports:
+
+* consumption values (`1-0:1.8.*`) and feed-in values (`1-0:2.8.*`) when the portal
+  lists them;
+* 15-minute series (`*H15` / 900 seconds) imported as
+  `asm:<metering point>_consumption` and `asm:<metering point>_production` with real
+  timestamps;
+* daily series (`*H24` / 86400 seconds) as the fallback when a metering point has no
+  15-minute series. The sensor then shows the latest daily value in Wh, without a
+  long-term statistic.
+
+If the portal asks for a new password, the login fails with a message naming the portal
+address. After changing the password, remove and re-add the config entry. The portal
+tokens are refreshed automatically and multi-account logins are supported.
+
+</details>
+
+<a id="provider-linz-netz" name="provider-linz-netz"></a>
+
+### LINZ NETZ
+
+LINZ NETZ (network area `AT003100`) offers no API. Its Serviceportal is a Jakarta Faces
+application behind Keycloak SSO; the integration signs in like a browser, selects the
+period and downloads the portal's CSV export with the quarter-hour or daily values.
+
+<details>
+<summary><strong>Setup and details</strong></summary>
+
+1. Log in to the [LINZ NETZ Serviceportal](https://services.linznetz.at/verbrauchsdateninformation/consumption.jsf)
+   and activate **Viertelstundenwerte aktivieren** if you want 15-minute values in the
+   Energy dashboard.
+2. Add the integration, select **LINZ NETZ** and enter the Serviceportal username and
+   password.
+
+* With quarter-hour values enabled, the CSV is imported as the long-term statistic
+  `asm:linznetz_<hash>_consumption` (quarter-hour intervals with real timestamps). The
+  first import requests up to three years; the portal returns whatever it has.
+* Without quarter-hour values, the portal only offers daily values. The sensor shows the
+  latest daily consumption in Wh, without a long-term statistic; enable quarter-hour
+  values in the portal to use the Energy dashboard.
+* LINZ NETZ publishes values about once a day, usually in the morning. A portal redesign
+  can produce a clear “portal changed” error naming the failing step (for example
+  `kind-field` or `csv-format`).
+
+</details>
+
+<a id="provider-netz-oberoesterreich" name="provider-netz-oberoesterreich"></a>
+
+### Netz Oberösterreich
+
+Netz Oberösterreich (network area `AT003000`) provides its eService portal as a
+single-page application with an internal JSON API. The integration signs in through
+Keycloak (OpenID Connect authorization code flow with PKCE) and reads the dashboard, the
+point-of-delivery details and consumption profiles.
+
+<details>
+<summary><strong>Setup and details</strong></summary>
+
+1. Log in to [Netz Oberösterreich eService](https://eservice.netzooe.at/app/) and confirm
+   that the smart meter of your metering point is active.
+2. Add the integration, select **Netz Oberösterreich** and enter the eService username
+   and password.
+
+* Each point of delivery (`meterPointAdministrationNumber`) becomes a device. Electricity
+  consumption is imported as `asm:<metering point>_consumption`; gas metering points whose
+  portal offers `GAS_IN_KWH` profiles are imported as `asm:<metering point>_gas_consumption`.
+* Values are requested as a 15-minute profile (`QUARTER_OF_AN_HOUR`); hourly or daily
+  profiles returned by the portal are shown as sensor values, and daily values are not
+  imported as long-term statistics.
+* A metering point without an active smart meter is listed but returns no values until
+  the portal activates it.
+* The first statistics import reads up to 12 months of history; later polls re-read the
+  last seven days to pick up corrections. The portal publishes values about once a day.
+
+The endpoints are unofficial and may change; a change produces a clear query error
+rather than guessed values.
+
+</details>
+
 <a id="provider-energylive" name="provider-energylive"></a>
 
 ### energyLIVE (smartENERGY)
@@ -298,17 +444,29 @@ are not exposed.
 
 <a id="provider-mein-portal" name="provider-mein-portal"></a>
 
-### E-Werk Gösting and Stadtwerke Amstetten
+### E-Werk Gösting, Stadtwerke Amstetten and other mein-portal.at operators
 
-Both providers use a mein-portal.at customer portal. The integration logs in with the
-portal account and reads the same 15-minute values that the portal's consumption and
-production pages show.
+E-Werk Gösting and Stadtwerke Amstetten have dedicated entries. Many other small Austrian
+grid operators use the same white-label **mein-portal.at** application; for those select
+**mein-portal.at (other grid operator)** and enter the portal address shown on the
+operator's website, for example `https://kindberg-davidvo.mein-portal.at/kundenportal`.
+The address must be on `*.mein-portal.at`; the client adds the application path `/bkp`
+itself.
 
 <details>
 <summary><strong>Setup and details</strong></summary>
 
 1. Make sure the account can log in to the customer portal in a browser.
-2. Add the integration, select the provider and enter the e-mail address and password.
+2. Add the integration:
+   * for **E-Werk Gösting** or **Stadtwerke Amstetten**, select the provider and enter
+     the e-mail address and password;
+   * for another operator, select **mein-portal.at (other grid operator)**, enter the
+     portal address, the portal e-mail address and the password.
+
+Operators known to use a mein-portal.at customer portal include Bad Gleichenberger
+Energie, Ebner Strom, E-Werk Kindberg, E-Werk Eisenhuber, E-Werk Mariahof, E-Werk Schöder,
+Florian Lugitsch Gruppe and others. Operators using a different portal (for example
+enVIEW or `verbrauch.at`) cannot be added through the generic mein-portal option.
 
 Every active Anlage becomes a device named after the address and Anlagennummer, for
 example `Musterstraße 1/2 (Anlage 20001234)`, and exposes:
@@ -481,7 +639,8 @@ interval starts. Each statistic is named after its device:
 
 * `<device> Consumption` — `asm:<Zählpunkt>_consumption`
 * `<device> Production` — `asm:<Zählpunkt>_production`
-* `<device> Gas Consumption` — `asm:<Zählpunkt>_gas_energy` (Salzburg Netz gas)
+* `<device> Gas Consumption` — `asm:<Zählpunkt>_gas_energy` (Salzburg Netz gas) or
+  `asm:<metering point>_gas_consumption` (Netz Oberösterreich gas profile in kWh)
 
 Gas billing periods are recorded once at the end of each billing period in kWh, so the
 Energy dashboard shows one block per bill rather than a daily load profile.
@@ -497,7 +656,11 @@ Energy dashboard shows one block per bill rather than a daily load profile.
 | energiedaten.at | Daily Consumption | Daily summed Wh |
 | Salzburg Netz electricity | `asm:<metering point>_consumption` / `_production` | 15-minute profile imported with real timestamps |
 | Salzburg Netz gas | `asm:<metering point>_gas_energy` | Billed kWh per billing period, booked on its last day |
-| E-Werk Gösting / Stadtwerke Amstetten | `asm:<Zählpunkt>_consumption` / `_production` | Settled 15-minute values |
+| Stromnetz Graz | `asm:<meterPointID>_consumption` | 15-minute values after opt-in; opt-middle daily values are sensor-only |
+| Netz Burgenland | `asm:<metering point>_consumption` / `_production` | 15-minute series after opt-in; daily fallback is sensor-only |
+| LINZ NETZ | `asm:linznetz_<hash>_consumption` | Quarter-hour values after activation in the Serviceportal; daily fallback is sensor-only |
+| Netz Oberösterreich | `asm:<metering point>_consumption` / `_gas_consumption` | Interval profiles from eService; daily fallback is sensor-only |
+| E-Werk Gösting / Stadtwerke Amstetten / other mein-portal.at | `asm:<Zählpunkt>_consumption` / `_production` | Settled 15-minute values |
 | aWATTar / Selectra | Not an energy source | Price/tariff sensors only |
 
 </details>
@@ -614,6 +777,45 @@ with `AT004000` and that the selected history/re-read settings and API key are v
 </details>
 
 <details>
+<summary><strong>Stromnetz Graz, Netz Burgenland, LINZ NETZ or Netz Oberösterreich: no values or portal changed</strong></summary>
+
+These four adapters read unofficial portal endpoints rather than a documented API. If a
+request fails with `portal changed`, `unexpected response` or an HTTP error, the portal
+was most likely redesigned; include the debug log with the failing endpoint or step in the
+issue report.
+
+* **Stromnetz Graz:** check the meter point's opt-in state. Only `OptIn` provides 15-minute
+  values for long-term statistics; `OptMiddle` shows daily values only, and `OptOut`
+  returns no values.
+* **Netz Burgenland:** activate **Opt-In** in the portal for 15-minute values. If only
+  daily values are listed, the sensor shows the latest day without a long-term statistic.
+  Check that the linked account actually contains the metering point.
+* **LINZ NETZ:** activate quarter-hour values in the Serviceportal. Without them the
+  portal exports daily values only; the sensor works, but the Energy dashboard statistic
+  is not created.
+* **Netz Oberösterreich:** make sure the smart meter is active for the metering point. The
+  client uses Keycloak sign-in; a password change requires removing and re-adding the
+  config entry. Daily or hourly profiles are shown as sensors without interval statistics.
+* For all four, data is published about once a day and the newest complete day can lag.
+  If you changed the portal password, remove and re-add the entry so the new password is
+  stored.
+
+</details>
+
+<details>
+<summary><strong>mein-portal.at: portal address rejected or login fails</strong></summary>
+
+Copy the portal address from your grid operator's website. Only addresses on
+`mein-portal.at` are accepted; the integration strips paths such as `/kundenportal` and
+adds `/bkp` itself. E-Werk Gösting and Stadtwerke Amstetten have their own entries, so use
+those instead of the generic option. If the login fails after a password change, remove
+and re-add the entry. The client finds the portal's current login action automatically;
+if the portal still reports an unexpected login response, open an issue with the debug
+log.
+
+</details>
+
+<details>
 <summary><strong>No DSMR telegram</strong></summary>
 
 The port is wrong, the meter is not sending, or the baud rate does not match. The message
@@ -646,6 +848,8 @@ The test suite covers:
 * scan intervals in minutes and seconds
 * energyLIVE, DSMR, energiedaten.at and Netz Niederösterreich clients
 * the Salzburg Netz client, flow, limits, history handling and gas support
+* mocked client tests for Stromnetz Graz, Netz Burgenland, LINZ NETZ, Netz Oberösterreich
+  and the configurable mein-portal.at client, including CSV parsing and portal errors
 * long-term statistics, including billed gas periods
 
 <a id="topic-architecture" name="topic-architecture"></a>
@@ -657,7 +861,7 @@ The test suite covers:
 | [README.md](README.md) | This interactive user guide |
 | [docs/ACD.md](docs/ACD.md) | Architecture Concept Document — context, drivers, decisions, constraints |
 | [docs/SDD.md](docs/SDD.md) | Software Design Document — modules, contracts, data shapes, entities, tests |
-| [CHANGELOG.md](CHANGELOG.md) | Release history and changes in 1.5.0 |
+| [CHANGELOG.md](CHANGELOG.md) | Release history, including the 1.5.1-beta.1 pre-release |
 | [info.md](info.md) | Short Marketplace/HACS summary |
 | [LICENSE](LICENSE) | GNU General Public License v3.0 |
 

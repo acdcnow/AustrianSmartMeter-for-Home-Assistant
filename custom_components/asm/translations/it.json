@@ -23,11 +23,13 @@
           "postcode": "Codice postale",
           "gpnr": "Numero cliente (GPNR, 8 cifre)",
           "username": "Nome utente (Email)",
-          "password": "Password"
+          "password": "Password",
+          "portal_host": "Indirizzo del portale (mein-portal.at)"
         },
         "data_description": {
           "gpnr": "Il numero cliente per cui è stata creata la chiave API, come mostrato nel portale dei servizi.",
-          "baudrate": "La velocità dell'interfaccia P1. *Automatic* usa quella della versione DSMR scelta: 115200 baud da DSMR 4 (anche per Q3D e il Sagemcom T210-D-R), 9600 baud per DSMR 2.2. Un lettore `socket://` la ignora; modificarla solo se la porta del contatore è diversa."
+          "baudrate": "La velocità dell'interfaccia P1. *Automatic* usa quella della versione DSMR scelta: 115200 baud da DSMR 4 (anche per Q3D e il Sagemcom T210-D-R), 9600 baud per DSMR 2.2. Un lettore `socket://` la ignora; modificarla solo se la porta del contatore è diversa.",
+          "portal_host": "L'indirizzo del portale mein-portal.at del tuo gestore di rete, ad esempio https://kindberg-davidvo.mein-portal.at/kundenportal."
         }
       },
       "qualification": {
@@ -59,7 +61,8 @@
       "invalid_metering_points": "Inserire punti di misura di 33 caratteri (AT…) o numeri di impianto di 10 cifre (003…), separati da virgole.",
       "no_metering_points": "Scegliere almeno un punto di misura.",
       "metering_points_not_listed": "Salzburg Netz non ha risposto alla richiesta dei punti di misura (il motivo è nel registro), quindi la chiave API non è ancora verificata. Inserire i punti di misura a mano, oppure chiudere questa finestra e riprovare più tardi.",
-      "customer_number_refused": "Salzburg Netz ha rifiutato la richiesta per questo numero cliente (il motivo è nel registro). Verificare il numero cliente e che la chiave API sia stata creata per esso."
+      "customer_number_refused": "Salzburg Netz ha rifiutato la richiesta per questo numero cliente (il motivo è nel registro). Verificare il numero cliente e che la chiave API sia stata creata per esso.",
+      "invalid_host": "Inserisci un indirizzo https valido di un portale mein-portal.at."
     },
     "abort": {
       "already_configured": "Questo account è già configurato."

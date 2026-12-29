@@ -23,11 +23,13 @@
           "postcode": "Postcode",
           "gpnr": "Customer number (GPNR, 8 digits)",
           "username": "Username (Email)",
-          "password": "Password"
+          "password": "Password",
+          "portal_host": "Portal address (mein-portal.at)"
         },
         "data_description": {
           "gpnr": "The customer number the API key was created for, as shown in the service portal.",
-          "baudrate": "The speed of the P1 interface. *Automatic* uses the rate of the chosen DSMR version: 115200 baud from DSMR 4 on (including Q3D and the Sagemcom T210-D-R), 9600 baud for DSMR 2.2. A `socket://` reader ignores it; change it only if your meter's port differs."
+          "baudrate": "The speed of the P1 interface. *Automatic* uses the rate of the chosen DSMR version: 115200 baud from DSMR 4 on (including Q3D and the Sagemcom T210-D-R), 9600 baud for DSMR 2.2. A `socket://` reader ignores it; change it only if your meter's port differs.",
+          "portal_host": "The address of your grid operator's mein-portal.at portal, for example https://kindberg-davidvo.mein-portal.at/kundenportal."
         }
       },
       "qualification": {
@@ -59,7 +61,8 @@
       "invalid_metering_points": "Enter 33-character metering points (AT…) or 10-digit facility numbers (003…), separated by commas.",
       "no_metering_points": "Choose at least one metering point.",
       "metering_points_not_listed": "Salzburg Netz did not answer the request for your metering points (the log has the reason), so the API key is not checked yet. Enter the metering points by hand, or close this dialog and try again later.",
-      "customer_number_refused": "Salzburg Netz refused the request for this customer number (the log has the reason). Check the customer number, and that the API key was created for it."
+      "customer_number_refused": "Salzburg Netz refused the request for this customer number (the log has the reason). Check the customer number, and that the API key was created for it.",
+      "invalid_host": "Enter a valid https address of a mein-portal.at portal."
     },
     "abort": {
       "already_configured": "This account is already configured."

@@ -23,11 +23,13 @@
           "postcode": "Código postal",
           "gpnr": "Número de cliente (GPNR, 8 dígitos)",
           "username": "Nombre de usuario (Email)",
-          "password": "Contraseña"
+          "password": "Contraseña",
+          "portal_host": "Dirección del portal (mein-portal.at)"
         },
         "data_description": {
           "gpnr": "El número de cliente para el que se creó la clave API, tal como aparece en el portal de servicio.",
-          "baudrate": "La velocidad de la interfaz P1. *Automatic* usa la velocidad de la versión DSMR elegida: 115200 baudios desde DSMR 4 (también para Q3D y el Sagemcom T210-D-R), 9600 baudios para DSMR 2.2. Un lector `socket://` lo ignora; cámbielo solo si el puerto de su contador difiere."
+          "baudrate": "La velocidad de la interfaz P1. *Automatic* usa la velocidad de la versión DSMR elegida: 115200 baudios desde DSMR 4 (también para Q3D y el Sagemcom T210-D-R), 9600 baudios para DSMR 2.2. Un lector `socket://` lo ignora; cámbielo solo si el puerto de su contador difiere.",
+          "portal_host": "La dirección del portal mein-portal.at de su operador de red, por ejemplo https://kindberg-davidvo.mein-portal.at/kundenportal."
         }
       },
       "qualification": {
@@ -59,7 +61,8 @@
       "invalid_metering_points": "Introduzca puntos de medición de 33 caracteres (AT…) o números de instalación de 10 dígitos (003…), separados por comas.",
       "no_metering_points": "Elija al menos un punto de medición.",
       "metering_points_not_listed": "Salzburg Netz no ha respondido a la consulta de sus puntos de medición (el motivo figura en el registro), por lo que la clave API aún no está comprobada. Introduzca los puntos de medición a mano, o cierre este diálogo y vuelva a intentarlo más tarde.",
-      "customer_number_refused": "Salzburg Netz ha rechazado la consulta para este número de cliente (el motivo figura en el registro). Compruebe el número de cliente y que la clave API se haya creado para él."
+      "customer_number_refused": "Salzburg Netz ha rechazado la consulta para este número de cliente (el motivo figura en el registro). Compruebe el número de cliente y que la clave API se haya creado para él.",
+      "invalid_host": "Introduzca una dirección https válida de un portal mein-portal.at."
     },
     "abort": {
       "already_configured": "Esta cuenta ya está configurada."

@@ -3,8 +3,8 @@
 **Project:** Austria Smartmeter for Home Assistant  
 **Integration domain:** `asm`  
 **Repository:** `acdcnow/AustrianSmartMeter-for-Home-Assistant`  
-**Version:** `1.5.0`  
-**Status:** Released  
+**Version:** `1.5.1-beta.1`  
+**Status:** Pre-release  
 **Last updated:** 2026-12-29
 
 ---
@@ -25,7 +25,7 @@ contracts and entity rules. The user-facing documentation is the
 Covered:
 
 * One Home Assistant integration (`asm`) that reads Austrian energy meter data through
-  ten configured provider adapters.
+  fifteen configured provider adapters.
 * Cloud portals and APIs, local DSMR/P1 customer interfaces, market-price feeds and tariff
   planning.
 * Normalisation into the integration reading contract, sensor entities, long-term
@@ -37,7 +37,8 @@ Out of scope:
 * Changing data in a provider portal or meter. The integration is read-only.
 * A provider SDK or a public Python API for other integrations.
 * Gas/water values carried inside DSMR M-Bus telegrams.
-* Stromnetz Graz support (not implemented; the provider constant is reserved).
+* Grid operators without a usable customer portal or community-verified adapter (for
+  example portals that require market-partner/EDA access).
 
 ### 1.2 Audience
 
@@ -61,6 +62,7 @@ does.
 | G6 | Be diagnosable without leaking credentials | Redacted config-entry diagnostics, safe log messages, hashed identifiers |
 | G7 | Support both cloud and local meters | Portal/API clients plus DSMR/P1 and energyLIVE polling paths |
 | G8 | Support Salzburg Netz gas meters without breaking electricity load profiles | Gas routing in the Salzburg client, gas sensor and billed-energy statistic |
+| G9 | Cover regional grid operators and small white-label portals | Dedicated adapters for Stromnetz Graz, Netz Burgenland, LINZ NETZ and Netz Oberösterreich plus a configurable mein-portal.at host |
 
 ### 2.2 Non-goals
 
@@ -68,8 +70,9 @@ does.
   or local connection; multiple accounts are multiple entries.
 * **Write operations or control.** The integration never changes contracts, consents or
   meter configurations.
-* **Universal gas metering.** Gas support is limited to Salzburg Netz (`readings` and
-  `consumption`); DSMR M-Bus gas/water values remain unexposed.
+* **Universal gas metering.** Gas support depends on the portal: Salzburg Netz provides
+  m³ readings and billed kWh periods, Netz Oberösterreich can provide gas profiles in kWh
+  where the portal exposes `GAS_IN_KWH`; DSMR M-Bus gas/water values remain unexposed.
 * **Energy-dashboard cost modelling for external statistics.** Home Assistant cannot attach
   entity prices to an external `asm:<metering point>_*` statistic.
 * **Supporting every historical provider API revision.** Tolerant parsers handle known
@@ -111,7 +114,8 @@ The integration sits between Home Assistant and a heterogeneous set of external
 contracts:
 
 * **Grid-operator portals and APIs** — Wiener Netze, Netz Niederösterreich (EVN), Salzburg
-  Netz.
+  Netz, Stromnetz Graz, Netz Burgenland, LINZ NETZ, Netz Oberösterreich and small operators
+  on mein-portal.at.
 * **Data aggregators and platforms** — energiedaten.at, energyLIVE (smartENERGY), Selectra.
 * **Local meter interfaces** — DSMR/P1 serial or network readers.
 * **Market prices** — aWATTar (no meter; market data feed).
@@ -296,6 +300,26 @@ that identifier.
 **Consequences.** Users can share diagnostics for support. Removed/unticked metering points
 leave deletable devices rather than stale permanently registered devices.
 
+### DEC-12 — Regional adapters share normalised reading builders
+
+**Context.** Stromnetz Graz, Netz Burgenland, LINZ NETZ and Netz Oberösterreich each
+publish different JSON, HTML/CSV or token-based portal protocols, yet the sensor and
+statistics layers must receive identical reading shapes. Many small network operators
+share the same white-label mein-portal.at application with different host names.
+
+**Decision.** Regional adapters are separate `SmartmeterClient` subclasses that build
+readings through the shared `api/reading_builders.py` helpers. Daily-only fallbacks carry
+no `statistic_id` and no intervals, so they cannot invent hourly distributions. The
+generic mein-portal provider validates and normalises a user-entered `*.mein-portal.at`
+host and reuses `MeinPortalClient` with per-instance branding. All new adapters are
+tested with mocked HTTP fixtures only.
+
+**Consequences.** Portal-specific authentication and parsing stay isolated, long-term
+statistics remain consistent across providers, and adding another white-label small
+operator needs no new adapter. A portal redesign fails visibly with a query error rather
+than writing wrong values; daily-only meters need 15-minute opt-in for the Energy
+dashboard.
+
 ---
 
 ## 6. Runtime architecture
@@ -386,8 +410,13 @@ provider-specific options (for example Salzburg `reread_days`/`history`) take ef
 | aWATTar | Public REST | Day-ahead market price (ct/kWh) | No meter; one response serves all price sensors; fair-use caching |
 | Selectra | Bearer token | Tariff price bands (ct/kWh) | Questionnaire qualification; prices cached until `next_update`; quota aware |
 | Salzburg Netz | POST-only API key + GPNR | 15-minute load profiles + gas readings/bills | Checkbox metering points, tolerant JSON, per-day caches, throttle pauses, gas route |
+| Stromnetz Graz | Portal JSON API, JWT login | 15-minute consumption; daily fallback | `readingsAvailableSince` rounding, 31-day request chunks, opt-state routing |
+| Netz Burgenland | enVIEW API, linked-account tokens | 15-minute/daily consumption and feed-in | Token refresh, multi-account/multi-meter discovery, value-identifier classification |
+| LINZ NETZ | Keycloak SSO + JSF page/CSV export | Quarter-hour consumption; daily fallback | Portal form flow, CSV parsing with DST fold, stable portal-change error codes |
+| Netz Oberösterreich | Keycloak OIDC PKCE + JSON API | 15-minute consumption; gas kWh profiles | Dashboard/pod detail discovery, CSRF token from session cookie, 7-day re-read |
 | E-Werk Gösting | mein-portal.at Next.js login | Latest settled day + interval statistics | RSC payloads, action-ID discovery, 30-day request windows |
 | Stadtwerke Amstetten | Same mein-portal platform | Same as E-Werk Gösting | Thin subclass with provider branding/portal URL |
+| mein-portal.at (generic) | Same white-label platform, configurable host | Same as E-Werk Gösting | Host validation/normalisation in the flow; per-instance provider branding |
 
 Detailed provider contracts and module-level data shapes are in the [SDD](SDD.md).
 
@@ -403,7 +432,8 @@ Detailed provider contracts and module-level data shapes are in the [SDD](SDD.md
 * Corrections and re-reads are idempotent; duplicate periods/intervals are deduplicated by
   timestamp.
 * Provider-specific windows avoid asking for dates beyond API limits (Salzburg three-year
-  floor, Gösting 30-day QH window, NÖ never current day).
+  floor, Gösting 30-day QH window, NÖ never current day, Graz 31-day chunks, Netz OÖ
+  12-month history floor).
 
 ### 8.2 Performance and rate limits
 
@@ -423,9 +453,10 @@ Detailed provider contracts and module-level data shapes are in the [SDD](SDD.md
 
 ### 8.4 Compatibility and maintainability
 
-* Home Assistant 2026.9 or newer; config entry version 1; manifest version 1.5.0.
+* Home Assistant 2026.9 or newer; config entry version 1; manifest version
+  `1.5.1-beta.1` (pre-release).
 * Provider flows and clients are separate modules; tests cover flows, intervals, clients,
-  gas parsing/statistics and statistics history.
+  gas parsing/statistics, statistics history and mocked regional portal flows.
 * Documentation set: README (user), ACD (architecture), SDD (design), CHANGELOG (release
   history), info.md (HACS/Marketplace summary).
 
@@ -435,12 +466,12 @@ Detailed provider contracts and module-level data shapes are in the [SDD](SDD.md
 
 | Risk / limitation | Impact | Mitigation |
 |-------------------|--------|------------|
-| Undocumented provider JSON shapes (Salzburg, mein-portal) | Shape changes can yield empty readings with warnings | Tolerant field lookup, field-name logging, focused tests and fake fixtures |
-| API quotas (Salzburg, Selectra, energiedaten.at, energyLIVE) | Repeated polls could exhaust quota | Daily/time-window caches, bounded history, rate-limit pauses, quota-aware Selectra cache |
+| Undocumented provider JSON/portal shapes (Salzburg, mein-portal, Graz, Burgenland, LINZ NETZ, Netz OÖ) | Shape changes can yield empty readings, warnings or a stable portal-change error | Tolerant field lookup, field-name logging, focused mocked tests and fake fixtures; no live credentials in tests |
+| API quotas (Salzburg, Selectra, energiedaten.at, energyLIVE, regional portals) | Repeated polls could exhaust quota | Daily/time-window caches, bounded history, rate-limit pauses, quota-aware Selectra cache |
 | External statistics costs | Energy dashboard cannot attach entity prices to external statistics | Documented; users select external statistic as source without costs |
 | Local DSMR port exclusivity | Two processes opening the P1 port cause no telegram | Documented: do not run HA's own DSMR integration against the same port |
-| Gas support only for Salzburg Netz | Other providers gas data not available | Documented as out of scope; DSMR M-Bus values intentionally unexposed |
-| Stromnetz Graz not implemented | No provider option | Reserved constant; not registered in `PROVIDERS`/flows |
+| Gas support depends on portal profiles | Salzburg gas offers m³ readings/bills; Netz OÖ gas offers kWh profiles where exposed; other portals and DSMR M-Bus gas are not universal | Documented per provider; daily-only or missing gas profiles are not imported as invented statistics |
+| Daily-only portal fallback | Without 15-minute opt-in, a meter has a sensor but no Energy dashboard statistic | Documented opt-in steps; daily readings deliberately carry no `statistic_id` |
 | HA test harness depends on Unix modules | Full suite cannot run natively on Windows | README documents Linux requirement; client tests can run with plugin disabled/validation stubs |
 | Configuration reloads on option change | Poll cycle restarts | Accepted; options are rare and reload keeps state consistent |
 
@@ -451,5 +482,6 @@ Detailed provider contracts and module-level data shapes are in the [SDD](SDD.md
 * [Software Design Document (SDD)](SDD.md) — modules, contracts, data model and test map.
 * [README](../README.md) — installation, provider setup, sensors, Energy dashboard and
   troubleshooting.
-* [CHANGELOG](../CHANGELOG.md) — release history, including 1.5.0 gas support.
+* [CHANGELOG](../CHANGELOG.md) — release history, including 1.5.0 gas support and the
+  1.5.1-beta.1 provider additions.
 * [info.md](../info.md) — short Marketplace/HACS summary.

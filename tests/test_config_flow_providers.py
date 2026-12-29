@@ -44,6 +44,19 @@ CASES = [
      _hashed("dsmr", "socket://meter:23")),
     ("awattar", {"market_area": "AT"}, {"market_area": "DE"},
      "aWATTar market prices (Germany)", {"market_area": "DE"}, "awattar_de"),
+    ("stromnetz_graz", {"username": None, "password": None}, {"username": "me", "password": "pw"},
+     "Stromnetz Graz (me)", {"username": "me", "password": "pw"}, "stromnetz_graz_me"),
+    ("netz_burgenland", {"username": None, "password": None}, {"username": "me", "password": "pw"},
+     "Netz Burgenland (me)", {"username": "me", "password": "pw"}, "netz_burgenland_me"),
+    ("linz_netz", {"username": None, "password": None}, {"username": "me", "password": "pw"},
+     "LINZ NETZ (me)", {"username": "me", "password": "pw"}, "linz_netz_me"),
+    ("netz_oberoesterreich", {"username": None, "password": None}, {"username": "me", "password": "pw"},
+     "Netz Oberösterreich (me)", {"username": "me", "password": "pw"}, "netz_oberoesterreich_me"),
+    ("mein_portal", {"portal_host": None, "username": None, "password": None},
+     {"portal_host": " kindberg-davidvo.mein-portal.at/kundenportal ", "username": " me ", "password": "pw"},
+     "mein-portal.at (other grid operator) (kindberg-davidvo.mein-portal.at_me)",
+     {"portal_host": "https://kindberg-davidvo.mein-portal.at", "username": "me", "password": "pw"},
+     "mein_portal_kindberg-davidvo.mein-portal.at_me"),
 ]
 
 
@@ -79,6 +92,18 @@ async def test_setup(hass: HomeAssistant, provider, fields, user_input, title, d
     assert result["result"].unique_id == unique_id
     assert factory.call_args.args == (provider, {"provider": provider, **data})
     factory.return_value.login.assert_called_once()
+
+
+async def test_mein_portal_rejects_a_foreign_host(hass: HomeAssistant) -> None:
+    """The generic mein-portal flow only accepts a mein-portal.at address."""
+    result = await _credentials(hass, "mein_portal")
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"],
+        {"portal_host": "https://example.com/portal", "username": "me", "password": "pw"},
+    )
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "credentials"
+    assert result["errors"] == {"portal_host": "invalid_host"}
 
 
 @pytest.mark.parametrize(
@@ -186,8 +211,8 @@ def test_every_provider_has_its_flow() -> None:
     for provider, flow in PROVIDER_FLOWS.items():
         assert flow.provider == provider
         assert type(flow).__module__ != "custom_components.asm.flows.base"
-    fallback = provider_flow("stromnetz_graz")
-    assert type(fallback) is ProviderFlow and fallback.unique_id("Me") == "stromnetz_graz_me"
+    fallback = provider_flow("unknown_provider")
+    assert type(fallback) is ProviderFlow and fallback.unique_id("Me") == "unknown_provider_me"
 
 
 def test_providers_add_their_steps() -> None:

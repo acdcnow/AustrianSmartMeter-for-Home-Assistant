@@ -6,6 +6,40 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 The current line requires **Home Assistant 2026.9** or newer.
 
+## [1.5.1-beta.1] - 2026-12-29
+
+### Added
+
+* **Stromnetz Graz** (`stromnetz_graz`). Unofficial web-portal client with JWT login,
+  installation and meter-point discovery, `readingsAvailableSince` handling, quarter-hour
+  readings after opt-in (`asm:<meterPointID>_consumption`) and a daily sensor fallback for
+  `OptMiddle` meters.
+* **Netz Burgenland** (`netz_burgenland`). enVIEW portal client with linked-account
+  discovery, bearer-token refresh, 15-minute and daily consumption/feed-in series
+  (`asm:<metering point>_consumption` / `_production`) and multi-meter support.
+* **LINZ NETZ** (`linz_netz`). Keycloak/JSF portal client that downloads the CSV export,
+  parses quarter-hour values including the repeated October hour, falls back to daily
+  values and reports portal changes with a stable step name.
+* **Netz Oberösterreich** (`netz_oberoesterreich`). eService client using the Keycloak
+  OpenID Connect authorization-code flow with PKCE, dashboard and POD detail discovery,
+  consumption profile requests (electricity and `GAS_IN_KWH` gas profiles), interval
+  statistics and a daily/hourly sensor fallback.
+* **Configurable mein-portal.at provider** (`mein_portal`). Other small grid operators on
+  a `*.mein-portal.at` portal can be added by entering the portal address; the address is
+  validated and normalised, and the existing white-label client is reused with the
+  operator's branding.
+* **Shared reading builders** (`api/reading_builders.py`) for the normalised reading
+  contract, complete-day totals and long-term statistic IDs.
+* **Mocked client and flow tests** for all new providers and the configurable mein-portal
+  client. No live portal credentials are used.
+
+### Changed
+
+* `PROVIDER_STROMNETZ_GRAZ` is now registered in `PROVIDERS` and `PROVIDER_FLOWS`.
+* Config and options translations include the `portal_host` field and `invalid_host`
+  error in all languages.
+* README, `info.md`, ACD and SDD document the new providers beyond the 1.5.0 release.
+
 ## [1.5.0] - 2026-12-29
 
 ### Added

@@ -96,6 +96,32 @@ LOGIN_URL = f"{PORTAL_BASE}/login"
 SERVICE_ZONE_URL = f"{PORTAL_BASE}/service-zone"
 DASHBOARD_URL = f"{PORTAL_BASE}/dashboard"
 
+_PORTAL_DOMAIN = "mein-portal.at"
+
+
+def normalise_portal_host(value: Any) -> str:
+    """Return the https origin of a mein-portal.at customer portal.
+
+    Users paste the portal address from their grid operator, for example
+    ``https://kindberg-davidvo.mein-portal.at/kundenportal``. The white-label
+    application itself lives under ``/bkp``; the client adds that path.
+    """
+    text = str(value or "").strip()
+    if not text:
+        raise ValueError("No portal address given.")
+    if not re.match(r"^[a-z][a-z0-9+.-]*://", text, re.IGNORECASE):
+        text = f"https://{text}"
+    parts = urlsplit(text)
+    if parts.scheme.lower() not in ("http", "https") or not parts.hostname:
+        raise ValueError("The portal address is not a valid URL.")
+    if parts.username or parts.password:
+        raise ValueError("The portal address must not contain credentials.")
+    hostname = parts.hostname.lower().rstrip(".")
+    if hostname != _PORTAL_DOMAIN and not hostname.endswith(f".{_PORTAL_DOMAIN}"):
+        raise ValueError("The portal address must be a mein-portal.at address.")
+    netloc = f"{hostname}:{parts.port}" if parts.port else hostname
+    return f"https://{netloc}"
+
 # Id of the login server action ("authenticateAction") in the portal build of
 # 2026-09-29. Every deploy of the portal changes it, and the client then looks
 # up the current one (see _discover_login_action): this is only the first try.
@@ -767,13 +793,28 @@ class MeinPortalClient(SmartmeterClient):
     GRID_OPERATOR = "E-Werk Gösting Stromversorgungs GmbH"
     DEVICE_MODEL = "E-Werk Gösting 15-minute values"
 
-    def __init__(self, username, password):
+    def __init__(
+        self,
+        username,
+        password,
+        *,
+        portal_host: str | None = None,
+        provider_name: str | None = None,
+        grid_operator: str | None = None,
+        device_model: str | None = None,
+    ):
         super().__init__((username or "").strip(), password or "")
-        self.portal_host = self.PORTAL_HOST
+        self.portal_host = normalise_portal_host(portal_host or self.PORTAL_HOST)
         self.portal_base = f"{self.portal_host}/bkp"
         self.login_url = f"{self.portal_base}/login"
         self.service_zone_url = f"{self.portal_base}/service-zone"
         self.dashboard_url = f"{self.portal_base}/dashboard"
+        if provider_name:
+            self.PROVIDER_NAME = provider_name
+        if grid_operator:
+            self.GRID_OPERATOR = grid_operator
+        if device_model:
+            self.DEVICE_MODEL = device_model
         self.session = requests.Session()
         self.session.headers.update({"User-Agent": USER_AGENT})
         self._login_time: datetime | None = None
@@ -1360,4 +1401,21 @@ class StadtwerkeAmstettenClient(MeinPortalClient):
     PROVIDER_NAME = "Stadtwerke Amstetten"
     GRID_OPERATOR = "Stadtwerke Amstetten GmbH"
     DEVICE_MODEL = "Stadtwerke Amstetten 15-minute values"
+
+
+class GenericMeinPortalClient(MeinPortalClient):
+    """Client for another small operator on a ``*.mein-portal.at`` portal."""
+
+    def __init__(self, username, password, portal_host: str):
+        host = normalise_portal_host(portal_host)
+        hostname = urlsplit(host).hostname or host
+        name = hostname
+        super().__init__(
+            username,
+            password,
+            portal_host=host,
+            provider_name=name,
+            grid_operator=name,
+            device_model=f"{name} 15-minute values",
+        )
 

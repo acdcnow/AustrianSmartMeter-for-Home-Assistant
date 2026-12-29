@@ -6,10 +6,18 @@ from .base import SmartmeterClient
 from .client_awattar import AwattarClient
 from .client_energiedaten import EnergiedatenAtClient
 from .client_energylive import EnergyliveClient
-from .client_goesting import EwerkGoestingClient, StadtwerkeAmstettenClient
+from .client_goesting import (
+    EwerkGoestingClient,
+    GenericMeinPortalClient,
+    StadtwerkeAmstettenClient,
+)
+from .client_linznetz import LinzNetzClient
+from .client_netzburgenland import NetzBurgenlandClient
+from .client_netzoberoesterreich import NetzOberoesterreichClient
 from .client_noe import NetzNoeClient
 from .client_salzburgnetz import SalzburgNetzClient
 from .client_selectra import SelectraClient
+from .client_stromnetzgraz import StromnetzGrazClient
 from .client_wn import WienerNetzeClient
 from ..const import (
     CONF_API_KEY,
@@ -21,6 +29,7 @@ from ..const import (
     CONF_METERING_POINTS,
     CONF_PASSWORD,
     CONF_PORT,
+    CONF_PORTAL_HOST,
     CONF_REREAD_DAYS,
     CONF_SELECTRA_INPUTS,
     CONF_SELECTRA_LABEL,
@@ -31,10 +40,15 @@ from ..const import (
     PROVIDER_ENERGIEDATEN,
     PROVIDER_ENERGYLIVE,
     PROVIDER_EWERK_GOESTING,
+    PROVIDER_LINZ_NETZ,
+    PROVIDER_MEIN_PORTAL,
+    PROVIDER_NETZ_BURGENLAND,
     PROVIDER_NETZ_NOE,
+    PROVIDER_NETZ_OBEROESTERREICH,
     PROVIDER_SALZBURGNETZ,
     PROVIDER_SELECTRA,
     PROVIDER_STADTWERKE_AMSTETTEN,
+    PROVIDER_STROMNETZ_GRAZ,
     PROVIDER_WIENER_NETZE,
 )
 
@@ -60,6 +74,25 @@ def get_client(
 
     if provider == PROVIDER_STADTWERKE_AMSTETTEN:
         return StadtwerkeAmstettenClient(data.get(CONF_USERNAME), data.get(CONF_PASSWORD))
+
+    if provider == PROVIDER_STROMNETZ_GRAZ:
+        return StromnetzGrazClient(data.get(CONF_USERNAME), data.get(CONF_PASSWORD))
+
+    if provider == PROVIDER_NETZ_BURGENLAND:
+        return NetzBurgenlandClient(data.get(CONF_USERNAME), data.get(CONF_PASSWORD))
+
+    if provider == PROVIDER_LINZ_NETZ:
+        return LinzNetzClient(data.get(CONF_USERNAME), data.get(CONF_PASSWORD))
+
+    if provider == PROVIDER_NETZ_OBEROESTERREICH:
+        return NetzOberoesterreichClient(data.get(CONF_USERNAME), data.get(CONF_PASSWORD))
+
+    if provider == PROVIDER_MEIN_PORTAL:
+        return GenericMeinPortalClient(
+            data.get(CONF_USERNAME),
+            data.get(CONF_PASSWORD),
+            data.get(CONF_PORTAL_HOST),
+        )
 
     if provider == PROVIDER_ENERGYLIVE:
         return EnergyliveClient(data.get(CONF_API_KEY))
