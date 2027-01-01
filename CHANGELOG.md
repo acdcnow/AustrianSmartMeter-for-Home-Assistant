@@ -27,8 +27,8 @@ following final hardening fixes:
 
 ### Fixed
 
-* **Aligned pinned requirements with Home Assistant 2026.12** (`dsmr-parser==1.12.0`,
-  `lxml==6.1.3`) in `manifest.json` and `requirements_test.txt` for Hassfest compliance.
+* **Aligned requirements with Home Assistant 2026.12** (`dsmr-parser>=1.12.0`,
+  `lxml>=6.1.3`) in `manifest.json` and `requirements_test.txt` for Hassfest compliance.
 * **Cleaned translation strings for Hassfest** by removing HTML-like angle-bracket
   placeholders and hardcoded URLs across `strings.json` and all translations, and removed
   duplicate `brand/dark_logo*.png` images.

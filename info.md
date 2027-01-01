@@ -11,7 +11,7 @@ entities and long-term statistics used by the Home Assistant Energy dashboard.
 
 - **Packaging, privacy & lifecycle hardening:** updated minimum requirement to Home
   Assistant **2026.12**, added Marketplace category (`energy.meters_monitoring`), aligned
-  pinned dependencies (`dsmr-parser==1.12.0`, `lxml==6.1.3`), tightened diagnostics PII
+  minimum requirements (`dsmr-parser>=1.12.0`, `lxml>=6.1.3`), tightened diagnostics PII
   redaction (customer number/GPNR, postcode, address fields and embedded title
   identifiers), added HTTP session cleanup on coordinator shutdown, and added GitHub
   Actions CI (`pytest`, Hassfest, Home Assistant Marketplace validation).
