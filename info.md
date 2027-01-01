@@ -1,13 +1,18 @@
 # Austria Smartmeter for Home Assistant
 
-**Version 1.6.0-beta.1 (pre-release)** · Requires Home Assistant **2026.9** or newer
+**Version 1.6.0** · Requires Home Assistant **2026.9** or newer
 
 Custom integration for Austrian smart meters. It reads electricity and gas consumption,
 feed-in, instantaneous power, market prices and tariff planning data from grid operator
 portals, API platforms, a local P1 interface and public price feeds, and provides the
 entities and long-term statistics used by the Home Assistant Energy dashboard.
 
-## New in 1.6.0-beta.1
+## New in 1.6.0
+
+- **Packaging, privacy & lifecycle hardening:** pinned `lxml==6.2.1` for Hassfest
+  compliance, tightened diagnostics PII redaction (customer number/GPNR, postcode, address
+  fields and embedded title identifiers), added HTTP session cleanup on coordinator
+  shutdown, and added GitHub Actions CI (`pytest`, Hassfest, HACS validation).
 
 - **Wiener Netze quarter-hour data:** the portal client reads quarter-hour `bewegungsdaten`
   (`V002`/`E002`), imports complete hours as `asm:<metering point>_consumption` /

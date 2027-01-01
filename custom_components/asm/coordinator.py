@@ -79,10 +79,13 @@ class AustriaSmartMeterCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._base_interval = self.update_interval
 
     async def async_shutdown(self) -> None:
-        """Cancel any scheduled call, ignore new runs, and start no import."""
+        """Cancel any scheduled call, ignore new runs, and close the client."""
         self._shut_down = True
         self._async_cancel_settle_refresh()
         await super().async_shutdown()
+        close = getattr(self.client, "close", None)
+        if callable(close):
+            await self.hass.async_add_executor_job(close)
 
     async def _async_update_data(self) -> dict[str, Any]:
         """Fetch data from the provider portal."""

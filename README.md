@@ -6,7 +6,7 @@
 
 **Electricity, gas, prices and tariffs for your Home Assistant Energy dashboard.**
 
-[![Version](https://img.shields.io/badge/version-1.6.0--beta.1-orange?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.6.0-brightgreen?style=flat-square)](CHANGELOG.md)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.9%2B-41BDF5?style=flat-square)](https://www.home-assistant.io/)
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
 
@@ -14,14 +14,15 @@
 
 </div>
 
-> **Pre-release 1.6.0 beta 1 — Wiener Netze improvements.** This pre-release adds
-> **quarter-hour Wiener Netze values with hourly long-term statistics**, an **energy-community
-> grid/community split**, **Wiener Netze options and re-authentication**, a hardened portal
-> client with runtime app-config URLs/keys, token refresh, HTTP 429 handling and masked logs,
-> and an optional **official Wiener Netze developer API** mode (preview). It includes the
-> **1.5.1 beta 3** Salzburg Netz reliability fixes, the **1.5.1 beta 2** regional provider
-> options and the **1.5.0** Salzburg Netz gas metering. See the
-> [supported providers](#topic-providers) and the [changelog](CHANGELOG.md).
+> **Release 1.6.0 — Wiener Netze quarter-hour data, regional providers and hardening.**
+> This release brings **quarter-hour Wiener Netze values with hourly long-term statistics**,
+> an **energy-community grid/community split**, **Wiener Netze options, re-authentication
+> and official developer API mode (preview)**, **six new regional portal providers**
+> (Stromnetz Graz, Netz Burgenland, LINZ NETZ, Netz Oberösterreich, generic `mein-portal.at`
+> and `enVIEW`), **Salzburg Netz reliability fixes and gas metering**, plus **pinned
+> dependencies, tightened diagnostics PII redaction, HTTP session cleanup on unload, and
+> GitHub Actions CI**. See the [supported providers](#topic-providers) and the
+> [changelog](CHANGELOG.md).
 
 <a id="topic-start" name="topic-start"></a>
 
@@ -119,7 +120,7 @@ portal data.
 | [Selectra](#provider-selectra) | Tariff planning API | Token, country, postcode | Current tariff band (ct/kWh) |
 
 Stromnetz Graz, Netz Burgenland, LINZ NETZ, Netz Oberösterreich and the configurable
-mein-portal.at and enVIEW portal options are part of the **1.5.1 pre-release line**. They
+mein-portal.at and enVIEW portal options were introduced in the **1.6.0** line. They
 use undocumented or white-label portal endpoints rather than a documented public API. Their
 adapters are developed and tested with mocked portal responses; a portal redesign can
 break them, in which case the integration logs a clear error instead of publishing wrong
@@ -1030,7 +1031,7 @@ The test suite covers:
 | [README.md](README.md) | This interactive user guide |
 | [docs/ACD.md](docs/ACD.md) | Architecture Concept Document — context, drivers, decisions, constraints |
 | [docs/SDD.md](docs/SDD.md) | Software Design Document — modules, contracts, data shapes, entities, tests |
-| [CHANGELOG.md](CHANGELOG.md) | Release history, including the 1.6.0-beta.1 and 1.5.1 pre-releases |
+| [CHANGELOG.md](CHANGELOG.md) | Release history, including 1.6.0 |
 | [info.md](info.md) | Short Marketplace/HACS summary |
 | [LICENSE](LICENSE) | GNU General Public License v3.0 |
 

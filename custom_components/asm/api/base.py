@@ -47,3 +47,10 @@ class SmartmeterClient(ABC):
         date_until: date = None
     ) -> List[Dict[str, Any]]:
         pass
+
+    def close(self) -> None:
+        """Close any underlying HTTP session or transport."""
+        session = getattr(self, "session", None)
+        close = getattr(session, "close", None)
+        if callable(close):
+            close()

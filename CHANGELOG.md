@@ -6,6 +6,40 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 The current line requires **Home Assistant 2026.9** or newer.
 
+## [1.6.0] - 2027-01-01
+
+Full release promoting all changes from `1.5.1-beta.1` through `1.6.0-beta.1` (Wiener Netze
+quarter-hour data, energy-community split, options and official API preview; Salzburg Netz
+reliability fixes; regional portal providers for Stromnetz Graz, Netz Burgenland, LINZ NETZ,
+Netz Oberösterreich, `mein-portal.at` and `enVIEW`; and re-authentication flows), plus the
+following final hardening fixes:
+
+### Added
+
+* **GitHub Actions CI workflow** (`.github/workflows/ci.yml`) running `pytest` on Python
+  3.14, Home Assistant **Hassfest** validation, and **HACS** validation on pushes and pull
+  requests.
+* **Client session cleanup on unload.** `SmartmeterClient.close()` closes any persistent
+  `requests.Session`, and `AustriaSmartMeterCoordinator.async_shutdown()` invokes it in the
+  executor when an entry unloads or reloads.
+
+### Fixed
+
+* **Pinned `lxml` requirement** (`lxml==6.2.1`) in `manifest.json` and
+  `requirements_test.txt` for Home Assistant Hassfest compliance.
+* **Tightened diagnostics PII redaction.** Diagnostics now also redact `gpnr`, `postcode`,
+  customer/address fields inside `coordinator.data` (`geschaeftspartner`, `adresse`,
+  `address`, `strasse`, `hausnummer`, `stiege`, `tuer`, `postleitzahl`, `ort`), and any
+  username or GPNR embedded in `entry.title`, while keeping `last_error` and metering point
+  keys intact.
+
+### Tests and documentation
+
+* Added unit tests in `tests/test_diagnostics_and_cleanup.py` covering diagnostics PII
+  redaction and client session cleanup on shutdown.
+* Updated `README.md`, `info.md`, `CHANGELOG.md`, and `docs/ACD.md` for the `1.6.0` full
+  release.
+
 ## [1.6.0-beta.1] - 2027-01-01
 
 ### Added

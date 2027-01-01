@@ -14,7 +14,7 @@
     "issue_tracker": "https://github.com/acdcnow/AustrianSmartMeter-for-Home-Assistant/issues",
     "requirements": [
         "dsmr-parser==1.11.1",
-        "lxml"
+        "lxml==6.2.1"
     ],
-    "version": "1.6.0-beta.1"
+    "version": "1.6.0"
 }
