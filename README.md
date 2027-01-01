@@ -6,7 +6,7 @@
 
 **Electricity, gas, prices and tariffs for your Home Assistant Energy dashboard.**
 
-[![Version](https://img.shields.io/badge/version-1.6.0-brightgreen?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.6.1-brightgreen?style=flat-square)](CHANGELOG.md)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.12%2B-41BDF5?style=flat-square)](https://www.home-assistant.io/)
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
 
@@ -14,15 +14,16 @@
 
 </div>
 
-> **Release 1.6.0 — Wiener Netze quarter-hour data, regional providers and hardening.**
-> This release brings **quarter-hour Wiener Netze values with hourly long-term statistics**,
-> an **energy-community grid/community split**, **Wiener Netze options, re-authentication
-> and official developer API mode (preview)**, **six new regional portal providers**
-> (Stromnetz Graz, Netz Burgenland, LINZ NETZ, Netz Oberösterreich, generic `mein-portal.at`
-> and `enVIEW`), **Salzburg Netz reliability fixes and gas metering**, plus **pinned
-> dependencies, tightened diagnostics PII redaction, HTTP session cleanup on unload, and
-> GitHub Actions CI**. See the [supported providers](#topic-providers) and the
-> [changelog](CHANGELOG.md).
+> **Release 1.6.1 — Home Assistant 2026.12 & Marketplace readiness.**
+> Updates the minimum requirement to **Home Assistant 2026.12.0**, adds the Home Assistant
+> Marketplace category (`energy.meters_monitoring`), aligns dependencies and translations
+> with **Hassfest**, and migrates the test suite to `pytest-homeassistant`. Includes all
+> **1.6.0** features: **quarter-hour Wiener Netze values with hourly long-term statistics**,
+> **energy-community grid/community split**, **Wiener Netze options, re-authentication and
+> official developer API mode (preview)**, **six regional portal providers** (Stromnetz
+> Graz, Netz Burgenland, LINZ NETZ, Netz Oberösterreich, generic `mein-portal.at` and
+> `enVIEW`), and **Salzburg Netz reliability fixes and gas metering**. See the
+> [supported providers](#topic-providers) and the [changelog](CHANGELOG.md).
 
 <a id="topic-start" name="topic-start"></a>
 
@@ -1031,7 +1032,7 @@ The test suite covers:
 | [README.md](README.md) | This interactive user guide |
 | [docs/ACD.md](docs/ACD.md) | Architecture Concept Document — context, drivers, decisions, constraints |
 | [docs/SDD.md](docs/SDD.md) | Software Design Document — modules, contracts, data shapes, entities, tests |
-| [CHANGELOG.md](CHANGELOG.md) | Release history, including 1.6.0 |
+| [CHANGELOG.md](CHANGELOG.md) | Release history, including 1.6.1 |
 | [info.md](info.md) | Short Home Assistant Marketplace summary |
 | [LICENSE](LICENSE) | GNU General Public License v3.0 |
 

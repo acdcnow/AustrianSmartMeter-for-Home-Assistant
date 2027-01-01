@@ -1,20 +1,26 @@
 # Austria Smartmeter for Home Assistant
 
-**Version 1.6.0** · Requires Home Assistant **2026.12** or newer
+**Version 1.6.1** · Requires Home Assistant **2026.12** or newer
 
 Custom integration for Austrian smart meters. It reads electricity and gas consumption,
 feed-in, instantaneous power, market prices and tariff planning data from grid operator
 portals, API platforms, a local P1 interface and public price feeds, and provides the
 entities and long-term statistics used by the Home Assistant Energy dashboard.
 
-## New in 1.6.0
+## New in 1.6.1
 
-- **Packaging, privacy & lifecycle hardening:** updated minimum requirement to Home
-  Assistant **2026.12**, added Marketplace category (`energy.meters_monitoring`), aligned
-  minimum requirements (`dsmr-parser>=1.12.0`, `lxml>=6.1.3`), tightened diagnostics PII
-  redaction (customer number/GPNR, postcode, address fields and embedded title
-  identifiers), added HTTP session cleanup on coordinator shutdown, and added GitHub
-  Actions CI (`pytest`, Hassfest, Home Assistant Marketplace validation).
+- **Home Assistant 2026.12 & Marketplace readiness:** raised minimum requirement to Home
+  Assistant **2026.12.0**, added the Marketplace category (`energy.meters_monitoring`),
+  aligned requirements (`dsmr-parser>=1.12.0`, `lxml>=6.1.3`), cleaned translation strings
+  and duplicate brand images for Hassfest, migrated tests to `pytest-homeassistant`, and
+  updated documentation for the Home Assistant Marketplace.
+
+## Included from 1.6.0
+
+- **Packaging, privacy & lifecycle hardening:** tightened diagnostics PII redaction
+  (customer number/GPNR, postcode, address fields and embedded title identifiers), added
+  HTTP session cleanup on coordinator shutdown, and added GitHub Actions CI (`pytest`,
+  Hassfest, Home Assistant Marketplace validation).
 
 - **Wiener Netze quarter-hour data:** the portal client reads quarter-hour `bewegungsdaten`
   (`V002`/`E002`), imports complete hours as `asm:<metering point>_consumption` /

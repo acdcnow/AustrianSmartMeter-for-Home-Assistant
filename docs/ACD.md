@@ -518,7 +518,7 @@ Detailed provider contracts and module-level data shapes are in the [SDD](SDD.md
 
 ### 8.4 Compatibility and maintainability
 
-* Home Assistant 2026.12 or newer; config entry version 1; manifest version `1.6.0`.
+* Home Assistant 2026.12 or newer; config entry version 1; manifest version `1.6.1`.
 * Provider flows and clients are separate modules; tests cover flows, intervals, clients,
   gas parsing/statistics, statistics history and mocked regional portal flows.
 * Documentation set: README (user), ACD (architecture), SDD (design), CHANGELOG (release

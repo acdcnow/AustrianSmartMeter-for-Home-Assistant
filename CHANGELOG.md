@@ -6,34 +6,50 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 The current line requires **Home Assistant 2026.12** or newer.
 
+## [1.6.1] - 2027-01-01
+
+### Changed
+
+* **Minimum Home Assistant version raised to `2026.12.0`** in `hacs.json`, `README.md`,
+  `info.md`, `docs/ACD.md`, and `CHANGELOG.md`.
+* **Home Assistant Marketplace alignment:** added `"categories": ["energy.meters_monitoring"]`
+  to `manifest.json`, configured GitHub repository topics for Marketplace validation, and
+  replaced legacy HACS wording across documentation and CI with **Home Assistant
+  Marketplace**.
+
+### Fixed
+
+* **Hassfest requirement compatibility:** switched `manifest.json` requirements to minimum
+  version constraints (`dsmr-parser>=1.12.0`, `lxml>=6.1.3`) matching Home Assistant 2026.12
+  Core dependencies.
+* **Hassfest translations and brand assets:** removed HTML-like angle-bracket placeholders
+  and hardcoded `https://` URLs across `strings.json` and all 5 translations (`de`, `en`,
+  `es`, `fr`, `it`), and removed duplicate `brand/dark_logo*.png` images identical to the
+  light logos.
+* **Test suite migration:** migrated `requirements_test.txt`, `tests/conftest.py`, and all
+  test modules from the deprecated `pytest-homeassistant-custom-component` package to
+  Home Assistant's official `pytest-homeassistant==2026.12.3` (with `habluetooth<10.0.0`).
+
 ## [1.6.0] - 2027-01-01
 
 Full release promoting all changes from `1.5.1-beta.1` through `1.6.0-beta.1` (Wiener Netze
 quarter-hour data, energy-community split, options and official API preview; Salzburg Netz
 reliability fixes; regional portal providers for Stromnetz Graz, Netz Burgenland, LINZ NETZ,
 Netz Oberösterreich, `mein-portal.at` and `enVIEW`; and re-authentication flows), plus the
-following final hardening fixes:
+following hardening fixes:
 
 ### Added
 
 * **GitHub Actions CI workflow** (`.github/workflows/ci.yml`) running `pytest` on Python
-  3.14 (with `pytest-homeassistant==2026.12.3`), Home Assistant **Hassfest** validation,
-  and **Home Assistant Marketplace** validation on pushes and pull requests.
+  3.14, Home Assistant **Hassfest** validation, and **Home Assistant Marketplace**
+  validation on pushes and pull requests.
 * **Client session cleanup on unload.** `SmartmeterClient.close()` closes any persistent
   `requests.Session`, and `AustriaSmartMeterCoordinator.async_shutdown()` invokes it in the
   executor when an entry unloads or reloads.
-* **Home Assistant Marketplace category.** Added `"categories": ["energy.meters_monitoring"]`
-  to `manifest.json` and raised the minimum Home Assistant requirement to `2026.12.0`.
 
 ### Fixed
 
-* **Aligned requirements with Home Assistant 2026.12** (`dsmr-parser>=1.12.0`,
-  `lxml>=6.1.3`) in `manifest.json` and `requirements_test.txt` for Hassfest compliance.
-* **Cleaned translation strings for Hassfest** by removing HTML-like angle-bracket
-  placeholders and hardcoded URLs across `strings.json` and all translations, and removed
-  duplicate `brand/dark_logo*.png` images.
-* **Migrated test suite to `pytest-homeassistant`** (`2026.12.3`), replacing the
-  deprecated `pytest-homeassistant-custom-component` package.
+* **Pinned `lxml` requirement** in `manifest.json` and `requirements_test.txt`.
 * **Tightened diagnostics PII redaction.** Diagnostics now also redact `gpnr`, `postcode`,
   customer/address fields inside `coordinator.data` (`geschaeftspartner`, `adresse`,
   `address`, `strasse`, `hausnummer`, `stiege`, `tuer`, `postleitzahl`, `ort`), and any
