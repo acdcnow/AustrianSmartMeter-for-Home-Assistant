@@ -25,13 +25,19 @@
           "username": "Username (Email)",
           "password": "Password",
           "portal_host": "Portal address (mein-portal.at)",
-          "enview_host": "Portal address (enVIEW)"
+          "enview_host": "Portal address (enVIEW)",
+          "auth_mode": "Authentication mode",
+          "client_id": "Client ID",
+          "client_secret": "Client secret"
         },
         "data_description": {
           "gpnr": "The customer number the API key was created for, as shown in the service portal.",
           "baudrate": "The speed of the P1 interface. *Automatic* uses the rate of the chosen DSMR version: 115200 baud from DSMR 4 on (including Q3D and the Sagemcom T210-D-R), 9600 baud for DSMR 2.2. A `socket://` reader ignores it; change it only if your meter's port differs.",
           "portal_host": "The address of your grid operator's mein-portal.at portal, for example https://kindberg-davidvo.mein-portal.at/kundenportal.",
-          "enview_host": "The address of your grid operator's enVIEW portal, for example https://<operator>/enVIEW.Portal/."
+          "enview_host": "The address of your grid operator's enVIEW portal, for example https://<operator>/enVIEW.Portal/.",
+          "auth_mode": "Portal login uses the e-mail address and password of the smart meter portal. The official developer API uses OAuth2 client credentials and an API key (preview).",
+          "client_id": "Client ID of the Wiener Netze developer portal app (official API mode).",
+          "client_secret": "Client secret of the Wiener Netze developer portal app (official API mode)."
         }
       },
       "reauth_confirm": {
@@ -51,13 +57,19 @@
           "username": "Username (Email)",
           "password": "Password",
           "portal_host": "Portal address (mein-portal.at)",
-          "enview_host": "Portal address (enVIEW)"
+          "enview_host": "Portal address (enVIEW)",
+          "auth_mode": "Authentication mode",
+          "client_id": "Client ID",
+          "client_secret": "Client secret"
         },
         "data_description": {
           "gpnr": "The customer number the API key was created for, as shown in the service portal.",
           "baudrate": "The speed of the P1 interface. *Automatic* uses the rate of the chosen DSMR version: 115200 baud from DSMR 4 on (including Q3D and the Sagemcom T210-D-R), 9600 baud for DSMR 2.2. A `socket://` reader ignores it; change it only if your meter's port differs.",
           "portal_host": "The address of your grid operator's mein-portal.at portal, for example https://kindberg-davidvo.mein-portal.at/kundenportal.",
-          "enview_host": "The address of your grid operator's enVIEW portal, for example https://<operator>/enVIEW.Portal/."
+          "enview_host": "The address of your grid operator's enVIEW portal, for example https://<operator>/enVIEW.Portal/.",
+          "auth_mode": "Portal login uses the e-mail address and password of the smart meter portal. The official developer API uses OAuth2 client credentials and an API key (preview).",
+          "client_id": "Client ID of the Wiener Netze developer portal app (official API mode).",
+          "client_secret": "Client secret of the Wiener Netze developer portal app (official API mode)."
         }
       },
       "qualification": {
@@ -151,6 +163,12 @@
         "month": "One month",
         "year": "One year",
         "maximum": "Three years, the most the API hands out"
+      }
+    },
+    "auth_mode": {
+      "options": {
+        "portal": "Smart meter portal (e-mail and password)",
+        "official": "Official developer API (preview)"
       }
     }
   }

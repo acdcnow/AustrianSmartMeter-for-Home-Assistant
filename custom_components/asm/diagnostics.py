@@ -9,6 +9,8 @@ from homeassistant.core import HomeAssistant
 
 from .const import (
     CONF_API_KEY,
+    CONF_CLIENT_ID,
+    CONF_CLIENT_SECRET,
     CONF_ENCRYPTION_KEY,
     CONF_PASSWORD,
     CONF_TOKEN,
@@ -17,6 +19,8 @@ from .const import (
 
 TO_REDACT = {
     CONF_API_KEY,
+    CONF_CLIENT_ID,
+    CONF_CLIENT_SECRET,
     CONF_ENCRYPTION_KEY,
     CONF_PASSWORD,
     CONF_TOKEN,

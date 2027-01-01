@@ -336,8 +336,11 @@ def test_every_setting_is_explained(name: str) -> None:
         "baudrate",
         "portal_host",
         "enview_host",
+        "auth_mode",
+        "client_id",
+        "client_secret",
     }
-    assert set(strings["selector"]) == {"history"}
+    assert set(strings["selector"]) == {"history", "auth_mode"}
     assert set(strings["selector"]["history"]["options"]) == {"none", "month", "year", "maximum"}
     for errors in (strings["config"]["error"], strings["options"]["error"]):
         assert errors["invalid_metering_points"] and errors["no_metering_points"]

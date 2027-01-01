@@ -1,14 +1,29 @@
 # Austria Smartmeter for Home Assistant
 
-**Version 1.5.1-beta.3 (pre-release)** · Requires Home Assistant **2026.9** or newer
+**Version 1.6.0-beta.1 (pre-release)** · Requires Home Assistant **2026.9** or newer
 
 Custom integration for Austrian smart meters. It reads electricity and gas consumption,
 feed-in, instantaneous power, market prices and tariff planning data from grid operator
 portals, API platforms, a local P1 interface and public price feeds, and provides the
 entities and long-term statistics used by the Home Assistant Energy dashboard.
 
-## New in 1.5.1-beta.3
+## New in 1.6.0-beta.1
 
+- **Wiener Netze quarter-hour data:** the portal client reads quarter-hour `bewegungsdaten`
+  (`V002`/`E002`), imports complete hours as `asm:<metering point>_consumption` /
+  `_production`, keeps the cumulative sensors and falls back to a sensor-only daily value
+  when quarter-hour values are empty.
+- **Wiener Netze energy-community split:** active `eagTeilnahmen` are detected and grid /
+  community statistics (`_grid`, `_eeg`, `_production_grid`, `_production_eeg`) are added
+  without mixing daily and quarter-hour values.
+- **Robust Wiener Netze client:** runtime app-config URLs/keys, timeout and 401/403 refresh
+  retry, HTTP 429 `Retry-After` mapping, caches, active-contract selection, response
+  metering-point validation, safe masked logs and redacted OAuth secrets.
+- **Wiener Netze options and official API preview:** select metering points, re-read days,
+  history depth and scan interval; optionally use the official developer API with OAuth2
+  client credentials (`auth_mode: official`).
+
+This includes the 1.5.1-beta.3 Salzburg fixes:
 - **Salzburg Netz reliability (issue #20):** a publication pause or API throttle no longer
   blanks the load profile sensors; the last published day stays visible, polls before the
   12:00 publication window refresh afterwards, and a long history import is spread over

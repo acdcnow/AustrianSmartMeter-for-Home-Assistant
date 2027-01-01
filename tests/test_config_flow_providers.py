@@ -25,7 +25,8 @@ def _hashed(provider: str, identifier: str) -> str:
 # Each case holds the provider, its form fields with their defaults, the input, and the
 # title, data and unique id of the entry.
 CASES = [
-    ("wiener_netze", {"username": None, "password": None}, {"username": "Me@Example.at", "password": "pw"},
+    ("wiener_netze", {"auth_mode": "portal", "username": "", "password": "", "client_id": "", "client_secret": "", "api_key": ""},
+     {"username": "Me@Example.at", "password": "pw"},
      "Wiener Netze (Me@Example.at)", {"username": "Me@Example.at", "password": "pw"}, "wiener_netze_me@example.at"),
     ("netz_noe", {"username": None, "password": None}, {"username": "me", "password": "pw"},
      "Netz Niederösterreich (EVN) (me)", {"username": "me", "password": "pw"}, "netz_noe_me"),
@@ -209,7 +210,7 @@ async def test_a_silent_serial_port_is_not_blamed_on_the_internet(hass: HomeAssi
 
 async def test_options_scan_interval(hass: HomeAssistant) -> None:
     """Providers without own options offer the scan interval."""
-    entry = MockConfigEntry(domain=DOMAIN, data={"provider": "wiener_netze", "scan_interval": 30}, unique_id="wn")
+    entry = MockConfigEntry(domain=DOMAIN, data={"provider": "awattar", "market_area": "at", "scan_interval": 30}, unique_id="awattar_options")
     entry.add_to_hass(hass)
     result = await hass.config_entries.options.async_init(entry.entry_id)
     assert result["step_id"] == "init"

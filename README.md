@@ -6,7 +6,7 @@
 
 **Electricity, gas, prices and tariffs for your Home Assistant Energy dashboard.**
 
-[![Version](https://img.shields.io/badge/version-1.5.1--beta.3-orange?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.6.0--beta.1-orange?style=flat-square)](CHANGELOG.md)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.9%2B-41BDF5?style=flat-square)](https://www.home-assistant.io/)
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
 
@@ -14,12 +14,13 @@
 
 </div>
 
-> **Pre-release 1.5.1 beta 3 — Salzburg Netz reliability fixes.** This pre-release fixes
-> Salzburg Netz empty readings after a publication pause or API throttle (issue #20) and
-> adds a **Latest Data** timestamp for load profiles. It builds on **1.5.1 beta 2**
-> (**Stromnetz Graz**, **Netz Burgenland**, **LINZ NETZ**, **Netz Oberösterreich**,
-> configurable **mein-portal.at** and **enVIEW portal** options, re-authentication and
-> regional provider options) and the **Salzburg Netz gas metering** added in 1.5.0. See the
+> **Pre-release 1.6.0 beta 1 — Wiener Netze improvements.** This pre-release adds
+> **quarter-hour Wiener Netze values with hourly long-term statistics**, an **energy-community
+> grid/community split**, **Wiener Netze options and re-authentication**, a hardened portal
+> client with runtime app-config URLs/keys, token refresh, HTTP 429 handling and masked logs,
+> and an optional **official Wiener Netze developer API** mode (preview). It includes the
+> **1.5.1 beta 3** Salzburg Netz reliability fixes, the **1.5.1 beta 2** regional provider
+> options and the **1.5.0** Salzburg Netz gas metering. See the
 > [supported providers](#topic-providers) and the [changelog](CHANGELOG.md).
 
 <a id="topic-start" name="topic-start"></a>
@@ -31,7 +32,7 @@
 | Install the integration | [Installation](#topic-install) |
 | See what the integration reads | [Supported providers](#topic-providers) |
 | Add my meter account | [Quick start](#topic-configure) |
-| Change polling or Salzburg settings | [Options](#topic-options) |
+| Change polling, Wiener Netze or Salzburg settings | [Options](#topic-options) |
 | Look up an entity | [Sensors and entities](#topic-sensors) |
 | Configure the Energy dashboard | [Long-term statistics](#topic-energy) · [Energy community data](#topic-community) |
 | Fix an error or empty sensor | [Troubleshooting](#topic-help) |
@@ -43,7 +44,7 @@
 
 | Your data source | What you need | Details |
 | :--- | :--- | :--- |
-| Wiener Netze portal | User name and password | [Wiener Netze](#provider-wiener-netze) |
+| Wiener Netze portal or official API | Portal e-mail and password, or official API client ID, secret and API key | [Wiener Netze](#provider-wiener-netze) |
 | Netz Niederösterreich (EVN) portal | User name and password | [Netz Niederösterreich](#provider-netz-noe) |
 | Salzburg Netz API | API key + 8-digit customer number (GPNR) | [Salzburg Netz](#provider-salzburg) |
 | Stromnetz Graz portal | Portal e-mail and password | [Stromnetz Graz](#provider-stromnetz-graz) |
@@ -101,7 +102,7 @@ portal data.
 
 | Provider | Kind | Credentials | Main data |
 | :--- | :--- | :--- | :--- |
-| [Wiener Netze](#provider-wiener-netze) | Grid operator portal | User name, password | Cumulative consumption/feed-in (Wh) |
+| [Wiener Netze](#provider-wiener-netze) | Grid operator portal or official developer API (preview) | Portal e-mail and password, or OAuth2 client ID/secret + API key | Cumulative sensors plus quarter-hour/hourly statistics and energy-community split |
 | [Netz Niederösterreich (EVN)](#provider-netz-noe) | Grid operator portal | User name, password | Daily consumption (Wh), energy community split |
 | [Salzburg Netz](#provider-salzburg) | Grid operator API | API key, customer number (GPNR) | 15-minute load profiles; gas readings and bills |
 | [Stromnetz Graz](#provider-stromnetz-graz) | Grid operator portal (unofficial JSON API) | Portal e-mail, password | 15-minute or daily consumption (Wh) |
@@ -128,20 +129,54 @@ values.
 
 ### Wiener Netze
 
-Reads the smart meter portal's cumulative registers:
+Reads the smart meter portal's cumulative registers and the portal's quarter-hour
+`bewegungsdaten`:
 
-* **Energy Consumption Total** (OBIS `1.8.0`) in Wh
-* **Energy Production Total** (OBIS `2.8.0`) in Wh
+* **Energy Consumption Total** (OBIS `1.8.0`) and **Energy Production Total** (OBIS
+  `2.8.0`) in Wh — cumulative sensors, kept for compatibility and existing users.
+* **Energy Consumption Interval** / **Energy Production Interval** — 15-minute intervals
+  imported into the hourly long-term statistics `asm:<metering point>_consumption` and
+  `asm:<metering point>_production`; the sensor shows the newest complete day's total in Wh
+  and carries `statistic_id`, `history_start` and `data_until`.
+* When quarter-hour values are empty, a **Daily** reading is shown as a sensor-only fallback
+  (no `statistic_id`, so no artificial hourly distribution is created).
+* For an active energy community, statistic-only readings add grid and community shares:
+  `asm:<metering point>_grid` / `_eeg` (and `_production_grid` / `_production_eeg` for
+  feed-in).
 
 <details>
 <summary><strong>Setup and details</strong></summary>
 
 1. Add the integration and select **Wiener Netze**.
-2. Enter your smart meter portal user name and password.
+2. Choose the authentication mode:
+   * **Smart meter portal** (default): enter the e-mail address and password of the smart
+     meter portal. The client uses PKCE, reads the public app-config at runtime for URLs and
+     gateway keys, refreshes tokens and retries one re-login on HTTP 401/403. HTTP 429 maps to
+     the shared rate-limit pause using `Retry-After`.
+   * **Official developer API (preview)**: enter the `client_id`, `client_secret` and API
+     key from the Wiener Netze developer portal. OAuth2 `client_credentials` obtains a token
+     and requests use the `x-Gateway-APIKey` header. The reference API is not live-tested
+     everywhere, so portal login remains the recommended default.
+3. After setup, open the integration's **Configure** dialog to choose metering points,
+   re-read days (`2–14`, default `4`), first-import history (`none`, `month`, `year`
+   default, `maximum` up to three years) and the scan interval.
+4. The client caches contracts, metering-point metadata, bewegungsdaten and consumption
+   statistics. The default poll reads a short cumulative window instead of three years of
+   `METER_READ`; an empty result widens the search. If yesterday is still missing before
+   12:00 Vienna, the reading carries `settles_at` and the coordinator schedules one refresh
+   at noon.
 
-Both main sensors use `state_class: total_increasing` and can be selected directly in the
-Energy dashboard. Where the portal supplies ready-made daily values, the integration also
-adds **Consumption Yesterday** and **Consumption Day Before Yesterday** statistics sensors.
+**Energy dashboard:** choose the `asm:<metering point>_consumption` statistic (or
+`_production` for feed-in). For an active energy community choose either the total
+statistic or the two split statistics (`_grid` + `_eeg`, or `_production_grid` +
+`_production_eeg`), never all three. Cumulative sensors remain available for dashboards
+that selected them before 1.6.0.
+
+**Diagnostics and logs:** tokens, passwords, client secrets and API keys are redacted;
+warning/debug logs name response field names and use masked metering point hints instead of
+full identifiers. A failed energy-community grid request does not break the total reading;
+the last readings stay visible and `last_error` / `last_error_at` are recorded in
+diagnostics until a later poll succeeds.
 
 </details>
 
@@ -621,16 +656,16 @@ bills are read once a day.
 <details>
 <summary><strong>Regional provider options in detail</strong></summary>
 
-The regional providers — Stromnetz Graz, Netz Burgenland, LINZ NETZ, Netz Oberösterreich,
-E-Werk Gösting, Stadtwerke Amstetten and the configurable mein-portal.at/enVIEW portals —
-offer:
+The regional providers — Wiener Netze, Stromnetz Graz, Netz Burgenland, LINZ NETZ, Netz
+Oberösterreich, E-Werk Gösting, Stadtwerke Amstetten and the configurable
+mein-portal.at/enVIEW portals — offer:
 
 * **Metering points** — checkboxes of the metering points the loaded entry knows; untick a
   point to stop reading it. Leave empty to read all. The list comes from the last
   successful update; if the integration is not loaded, enter identifiers separated by
   commas.
-* **Days each update reads again** — 2–14 days. Default 4 (Graz, Burgenland, mein-portal),
-  3 (Salzburg), or 7 (LINZ NETZ, Netz Oberösterreich).
+* **Days each update reads again** — 2–14 days. Default 4 (Wiener Netze, Graz, Burgenland,
+  mein-portal), 3 (Salzburg), or 7 (LINZ NETZ, Netz Oberösterreich).
 * **History of the first import** — none, one month, one year (default) or the maximum
   the portal provides. The portal boundary is respected (Graz `readingsAvailableSince`,
   three years for Burgenland and LINZ NETZ, 12 months for Netz Oberösterreich, contract
@@ -663,6 +698,8 @@ on the provider and on the data the portal or meter returns.
 | Consumption Latest Day | E-Werk Gösting, Stadtwerke Amstetten | Settled 15-minute values of the newest final day in Wh |
 | Production Latest Day | E-Werk Gösting, Stadtwerke Amstetten | Settled feed-in of the newest final day in Wh |
 | Load profile | Salzburg Netz (electricity) | Newest 15-minute value in Wh |
+| Energy Consumption Interval / Energy Production Interval | Wiener Netze | Newest complete day's total in Wh; 15-minute intervals drive long-term statistics |
+| Energy Consumption Daily / Energy Production Daily | Wiener Netze (fallback) | Latest daily value in Wh; sensor-only, no statistic |
 | Gas Meter Reading | Salzburg Netz (gas) | Newest meter reading in m³ |
 | Market Price | aWATTar | Current market price in ct/kWh |
 | Tariff Price | Selectra | Current tariff band in ct/kWh |
@@ -716,6 +753,9 @@ interval starts. Each statistic is named after its device:
 
 * `<device> Consumption` — `asm:<Zählpunkt>_consumption`
 * `<device> Production` — `asm:<Zählpunkt>_production`
+* `<device> Grid Consumption` / `<device> Energy Community Consumption` —
+  `asm:<Zählpunkt>_grid` / `asm:<Zählpunkt>_eeg` (Wiener Netze active energy community);
+  `_production_grid` / `_production_eeg` for feed-in
 * `<device> Gas Consumption` — `asm:<Zählpunkt>_gas_energy` (Salzburg Netz gas) or
   `asm:<metering point>_gas_consumption` (Netz Oberösterreich gas profile in kWh)
 
@@ -727,7 +767,7 @@ Energy dashboard shows one block per bill rather than a daily load profile.
 
 | Provider | Electricity dashboard source | Notes |
 | :--- | :--- | :--- |
-| Wiener Netze | Energy Consumption Total | Cumulative Wh; feed-in total available too |
+| Wiener Netze | `asm:<metering point>_consumption` / `_production` **or** the two split statistics (`_grid` + `_eeg`, or `_production_grid` + `_production_eeg`) | Quarter-hour values imported hourly. Never select the total and both split statistics together. Cumulative total sensors remain available for older dashboards. |
 | Netz Niederösterreich | Daily Consumption **or** the two split sensors | Never select total and both splits together; they would double count |
 | energyLIVE / DSMR | Energy Consumption Total | Cumulative Wh; power sensors are instantaneous only |
 | energiedaten.at | Daily Consumption | Daily summed Wh |
@@ -766,7 +806,9 @@ values are written automatically when the provider publishes updated values.
 
 <a id="topic-community" name="topic-community"></a>
 
-## Energy community data (Netz Niederösterreich)
+## Energy community data (Netz Niederösterreich, Wiener Netze)
+
+### Netz Niederösterreich
 
 For a meter in an energy community (Energiegemeinschaft), the Netz Niederösterreich portal
 returns three values for each day:
@@ -787,6 +829,25 @@ available yet, the two split sensors stay empty until a later poll receives it.
 **Energy dashboard:** select either the Daily Consumption sensor, or the two split sensors
 Daily Grid Consumption and Daily Energy Community Consumption. Do not select all three,
 because the split values are already included in the total.
+
+### Wiener Netze
+
+The Wiener Netze client detects an active energy community automatically from the
+`eagTeilnahmen` metadata of the portal's `zaehlwerke` endpoint (or from `G001`/`U001`/`G003`
+roles). It reads the quarter-hour total (`V002` consumption or `E002` feed-in) and the grid
+residual (`G001`/`U001`), and imports:
+
+* `<device> Grid Consumption` — `asm:<Zählpunkt>_grid` (or `_production_grid`);
+* `<device> Energy Community Consumption` — `asm:<Zählpunkt>_eeg` (or `_production_eeg`),
+  computed per timestamp as `total - grid` and clamped to zero when negative.
+
+The split uses statistic-only readings so no entity unique IDs collide. If the grid role is
+missing or a timestamp has only one side, that side is skipped and the total keeps working.
+Daily fallback values are never combined with quarter-hour statistics.
+
+**Energy dashboard:** select either the total `asm:<Zählpunkt>_consumption` statistic or the
+two split statistics (`_grid` + `_eeg`); do not select all three. The same applies to
+feed-in with `_production`, `_production_grid` and `_production_eeg`.
 
 <a id="topic-help" name="topic-help"></a>
 
@@ -902,6 +963,22 @@ response, open an issue with the debug log.
 </details>
 
 <details>
+<summary><strong>Wiener Netze: empty quarter-hour values or daily fallback</strong></summary>
+
+* The portal only returns quarter-hour `V002`/`E002` values after the quarter-hour option
+  is enabled for the meter; otherwise the integration shows the daily fallback sensor and
+  creates no hourly statistic.
+* If the portal returns an empty `bewegungsdaten` answer, the total reading keeps working
+  and the last readings stay visible; before 12:00 Vienna a missing yesterday is refreshed
+  once at noon.
+* HTTP 429 pauses the entry for `Retry-After` (or 15 minutes, capped at six hours); a
+  failed energy-community grid role is skipped without dropping the total statistic.
+* Official developer API mode is a preview: the reference API description was not live-tested
+  everywhere. If it rejects requests, switch the entry back to portal login.
+
+</details>
+
+<details>
 <summary><strong>No DSMR telegram</strong></summary>
 
 The port is wrong, the meter is not sending, or the baud rate does not match. The message
@@ -934,6 +1011,8 @@ The test suite covers:
 * scan intervals in minutes and seconds
 * energyLIVE, DSMR, energiedaten.at and Netz Niederösterreich clients
 * the Salzburg Netz client, flow, limits, history handling and gas support
+* the Wiener Netze portal and official API clients, auth/refresh/429 handling, options,
+  diagnostics, quarter-hour statistics and energy-community split
 * mocked client tests for Stromnetz Graz, Netz Burgenland, LINZ NETZ, Netz Oberösterreich
   and the configurable mein-portal.at/enVIEW clients, including CSV parsing and portal
   errors
@@ -951,7 +1030,7 @@ The test suite covers:
 | [README.md](README.md) | This interactive user guide |
 | [docs/ACD.md](docs/ACD.md) | Architecture Concept Document — context, drivers, decisions, constraints |
 | [docs/SDD.md](docs/SDD.md) | Software Design Document — modules, contracts, data shapes, entities, tests |
-| [CHANGELOG.md](CHANGELOG.md) | Release history, including the 1.5.1-beta.3 pre-release |
+| [CHANGELOG.md](CHANGELOG.md) | Release history, including the 1.6.0-beta.1 and 1.5.1 pre-releases |
 | [info.md](info.md) | Short Marketplace/HACS summary |
 | [LICENSE](LICENSE) | GNU General Public License v3.0 |
 

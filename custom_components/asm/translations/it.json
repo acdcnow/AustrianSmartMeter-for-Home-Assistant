@@ -25,13 +25,19 @@
           "username": "Nome utente (Email)",
           "password": "Password",
           "portal_host": "Indirizzo del portale (mein-portal.at)",
-          "enview_host": "Indirizzo del portale (enVIEW)"
+          "enview_host": "Indirizzo del portale (enVIEW)",
+          "auth_mode": "Modalità di autenticazione",
+          "client_id": "ID client",
+          "client_secret": "Secret client"
         },
         "data_description": {
           "gpnr": "Il numero cliente per cui è stata creata la chiave API, come mostrato nel portale dei servizi.",
           "baudrate": "La velocità dell'interfaccia P1. *Automatic* usa quella della versione DSMR scelta: 115200 baud da DSMR 4 (anche per Q3D e il Sagemcom T210-D-R), 9600 baud per DSMR 2.2. Un lettore `socket://` la ignora; modificarla solo se la porta del contatore è diversa.",
           "portal_host": "L'indirizzo del portale mein-portal.at del tuo gestore di rete, ad esempio https://kindberg-davidvo.mein-portal.at/kundenportal.",
-          "enview_host": "L'indirizzo del portale enVIEW del tuo gestore di rete, ad esempio https://<operatore>/enVIEW.Portal/."
+          "enview_host": "L'indirizzo del portale enVIEW del tuo gestore di rete, ad esempio https://<operatore>/enVIEW.Portal/.",
+          "auth_mode": "L'accesso al portale usa l'indirizzo e-mail e la password del portale del contatore intelligente. L'API ufficiale per sviluppatori usa credenziali OAuth2 e una chiave API (anteprima).",
+          "client_id": "ID client dell'app del portale sviluppatori Wiener Netze (modalità API ufficiale).",
+          "client_secret": "Secret client dell'app del portale sviluppatori Wiener Netze (modalità API ufficiale)."
         }
       },
       "reauth_confirm": {
@@ -51,13 +57,19 @@
           "username": "Nome utente (Email)",
           "password": "Password",
           "portal_host": "Indirizzo del portale (mein-portal.at)",
-          "enview_host": "Indirizzo del portale (enVIEW)"
+          "enview_host": "Indirizzo del portale (enVIEW)",
+          "auth_mode": "Modalità di autenticazione",
+          "client_id": "ID client",
+          "client_secret": "Secret client"
         },
         "data_description": {
           "gpnr": "Il numero cliente per cui è stata creata la chiave API, come mostrato nel portale dei servizi.",
           "baudrate": "La velocità dell'interfaccia P1. *Automatic* usa quella della versione DSMR scelta: 115200 baud da DSMR 4 (anche per Q3D e il Sagemcom T210-D-R), 9600 baud per DSMR 2.2. Un lettore `socket://` la ignora; modificarla solo se la porta del contatore è diversa.",
           "portal_host": "L'indirizzo del portale mein-portal.at del tuo gestore di rete, ad esempio https://kindberg-davidvo.mein-portal.at/kundenportal.",
-          "enview_host": "L'indirizzo del portale enVIEW del tuo gestore di rete, ad esempio https://<operatore>/enVIEW.Portal/."
+          "enview_host": "L'indirizzo del portale enVIEW del tuo gestore di rete, ad esempio https://<operatore>/enVIEW.Portal/.",
+          "auth_mode": "L'accesso al portale usa l'indirizzo e-mail e la password del portale del contatore intelligente. L'API ufficiale per sviluppatori usa credenziali OAuth2 e una chiave API (anteprima).",
+          "client_id": "ID client dell'app del portale sviluppatori Wiener Netze (modalità API ufficiale).",
+          "client_secret": "Secret client dell'app del portale sviluppatori Wiener Netze (modalità API ufficiale)."
         }
       },
       "qualification": {
@@ -151,6 +163,12 @@
         "month": "Un mese",
         "year": "Un anno",
         "maximum": "Tre anni, il massimo fornito dall'API"
+      }
+    },
+    "auth_mode": {
+      "options": {
+        "portal": "Portale del contatore intelligente (e-mail e password)",
+        "official": "API ufficiale per sviluppatori (anteprima)"
       }
     }
   }

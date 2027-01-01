@@ -244,7 +244,7 @@ def interval_reading(
     points: Iterable[tuple[datetime, float, str]],
     interval_minutes: int = INTERVAL_MINUTES,
     register: str = "consumption",
-    obis: str = "1-1:1.9.0",
+    obis: str | None = "1-1:1.9.0",
     name: str = "Energy Consumption Interval",
     label: str = "Consumption",
     history_start: date | str | None = None,
@@ -271,8 +271,7 @@ def interval_reading(
 
     newest = ordered[-1][0] + step
     value_type = "QUARTER_HOUR" if interval_minutes == 15 else "CONSUMPTION"
-    return {
-        "obisCode": obis,
+    reading: dict[str, Any] = {
         "name": name,
         "wertetyp": value_type,
         "einheit": "Wh",
@@ -292,6 +291,9 @@ def interval_reading(
             for start, wh, status in ordered
         ],
     }
+    if obis is not None:
+        reading["obisCode"] = obis
+    return reading
 
 
 def daily_reading(

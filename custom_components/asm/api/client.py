@@ -18,9 +18,14 @@ from .client_noe import NetzNoeClient
 from .client_salzburgnetz import SalzburgNetzClient
 from .client_selectra import SelectraClient
 from .client_stromnetzgraz import StromnetzGrazClient
-from .client_wn import WienerNetzeClient
+from .client_wn import WienerNetzeClient, WienerNetzeOfficialClient
 from ..const import (
+    AUTH_MODE_OFFICIAL,
+    AUTH_MODE_PORTAL,
     CONF_API_KEY,
+    CONF_AUTH_MODE,
+    CONF_CLIENT_ID,
+    CONF_CLIENT_SECRET,
     CONF_DSMR_VERSION,
     CONF_ENCRYPTION_KEY,
     CONF_ENVIEW_HOST,
@@ -150,6 +155,19 @@ def get_client(
             history=data.get(CONF_HISTORY),
         )
 
+    if provider == PROVIDER_WIENER_NETZE:
+        auth_mode = str(data.get(CONF_AUTH_MODE) or AUTH_MODE_PORTAL).strip().lower()
+        if auth_mode == AUTH_MODE_OFFICIAL:
+            return WienerNetzeOfficialClient(
+                data.get(CONF_CLIENT_ID),
+                data.get(CONF_CLIENT_SECRET),
+                data.get(CONF_API_KEY),
+                **portal_options,
+            )
+        return WienerNetzeClient(
+            data.get(CONF_USERNAME), data.get(CONF_PASSWORD), **portal_options
+        )
+
     if provider == PROVIDER_DSMR:
         # Imported on demand: this provider needs dsmr-parser and serialx, and a
         # requirement that cannot be installed must not break the other ones.
@@ -163,7 +181,9 @@ def get_client(
         )
 
     # Default to Wiener Netze
-    return WienerNetzeClient(data.get(CONF_USERNAME), data.get(CONF_PASSWORD))
+    return WienerNetzeClient(
+        data.get(CONF_USERNAME), data.get(CONF_PASSWORD), **portal_options
+    )
 
 # For backward compatibility with existing imports in config_flow (initially)
 Smartmeter = WienerNetzeClient

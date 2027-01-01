@@ -42,6 +42,15 @@ CONF_SELECTRA_LABEL = "offer_label"
 CONF_GPNR = "gpnr"
 CONF_METERING_POINTS = "metering_points"
 
+# Wiener Netze can log in to the smart meter portal or use the official
+# Wiener Netze developer API with OAuth2 client credentials.
+CONF_AUTH_MODE = "auth_mode"
+CONF_CLIENT_ID = "client_id"
+CONF_CLIENT_SECRET = "client_secret"
+AUTH_MODE_PORTAL = "portal"
+AUTH_MODE_OFFICIAL = "official"
+AUTH_MODE_CHOICES = (AUTH_MODE_PORTAL, AUTH_MODE_OFFICIAL)
+
 # Small grid operators that use a white-label mein-portal.at customer portal.
 # The customer enters the portal address shown on the operator's website.
 CONF_PORTAL_HOST = "portal_host"
@@ -121,8 +130,14 @@ __all__ = [
     "ATTR_OBIS_CODE",
     "ATTR_UNIT",
     "ATTR_ZAEHLPUNKT",
+    "AUTH_MODE_CHOICES",
+    "AUTH_MODE_OFFICIAL",
+    "AUTH_MODE_PORTAL",
     "CONF_API_KEY",
+    "CONF_AUTH_MODE",
     "CONF_BAUDRATE",
+    "CONF_CLIENT_ID",
+    "CONF_CLIENT_SECRET",
     "CONF_COUNTRY_CODE",
     "CONF_DSMR_VERSION",
     "CONF_ENCRYPTION_KEY",

@@ -2,7 +2,7 @@
 
 **Project:** Austria Smartmeter for Home Assistant  
 **Integration domain:** `asm`  
-**Version:** `1.5.1-beta.3`  
+**Version:** `1.6.0-beta.1`  
 **Status:** Pre-release  
 **Last updated:** 2027-01-01
 
@@ -32,7 +32,7 @@ contracts, reading shapes, statistics, entities, flows, and tests. Read the
 | `custom_components/asm/api/client.py` | `get_client(provider, data)` factory | provider clients, `const` |
 | `custom_components/asm/api/reading_builders.py` | Shared reading dictionaries, complete-day totals, interval/daily builders and statistic IDs | stdlib only |
 | `custom_components/asm/api/errors.py` | Exception hierarchy | stdlib |
-| `custom_components/asm/api/constants.py` | Wiener Netze legacy constants/enums | stdlib |
+| `custom_components/asm/api/constants.py` | Wiener Netze endpoints, roles, OBIS codes and enums | stdlib |
 | `custom_components/asm/api/dsmr_versions.py` | DSMR version/label/serial-setting tables | stdlib only |
 | `custom_components/asm/api/client_*.py` | Provider-specific adapters (including regional and white-label portal clients) | `base`, `errors`, `reading_builders`, stdlib, provider dependencies |
 | `custom_components/asm/manifest.json` | Integration metadata, requirements and version | — |
@@ -61,7 +61,7 @@ Every entry has:
 
 | Provider | ID | Credentials / identity | Additional data | Unique ID |
 |----------|----|------------------------|-----------------|-----------|
-| Wiener Netze | `wiener_netze` | username, password | — | `wiener_netze_<username lower>` |
+| Wiener Netze | `wiener_netze` | portal: username, password; official: auth_mode, client_id, client_secret, api_key | metering_points | portal: `wiener_netze_<username lower>`; official: `wiener_netze_official_<sha256("official:" + client_id)[:16]>` |
 | Netz Niederösterreich (EVN) | `netz_noe` | username, password | — | `netz_noe_<username lower>` |
 | energiedaten.at | `energiedaten_at` | api_key | — | `energiedaten_at_<sha256(key)[:16]>` |
 | energyLIVE | `energylive` | api_key | — | `energylive_<sha256(key)[:16]>` |
@@ -90,9 +90,9 @@ leaving `entry.options` and statistics untouched.
 |-----|---------|---------|-----------------|
 | `scan_interval` | Non-live providers | Poll interval in minutes | Default 360, min 60 |
 | `scan_interval_seconds` | energyLIVE, DSMR | Poll interval in seconds | Default 360 min until set, min 10 s |
-| `metering_points` | Salzburg Netz and the regional providers | Comma-separated selected metering point/facility identifiers | Discovered/listed active points when empty/absent |
-| `reread_days` | Salzburg Netz and the regional providers | Days re-read on each poll to correct late values | Default 3 (Salzburg), 4 (Graz/Burgenland/mein-portal), 7 (LINZ/OÖ), range 2–14 |
-| `history` | Salzburg Netz and the regional providers | First-import history depth | `none`, `month`, `year` (default), `maximum` bounded by the portal history |
+| `metering_points` | Wiener Netze, Salzburg Netz and the regional providers | Comma-separated selected metering point/facility identifiers | Discovered/listed active points when empty/absent |
+| `reread_days` | Wiener Netze, Salzburg Netz and the regional providers | Days re-read on each poll to correct late values | Default 4 (Wiener Netze, Graz/Burgenland/mein-portal), 3 (Salzburg), 7 (LINZ/OÖ), range 2–14 |
+| `history` | Wiener Netze, Salzburg Netz and the regional providers | First-import history depth | `none`, `month`, `year` (default), `maximum` bounded by the portal history |
 | `portal_host` / `enview_host` | mein-portal.at / enVIEW | Portal address; editable under options | Validated and normalised to the https origin |
 
 The minutes and seconds keys are intentionally separate. A live provider entry that stored
@@ -145,6 +145,9 @@ sets 36 (one CSV export covers up to three years).
 * `AwattarClient` — market-area client;
 * `SelectraClient` — token + qualified inputs/label;
 * `SalzburgNetzClient` — API key + GPNR + metering points + re-read/history settings;
+* `WienerNetzeClient` / `WienerNetzeOfficialClient` — portal username/password or
+  `auth_mode: official` with client ID, client secret and API key, plus metering points and
+  re-read/history settings;
 * `DsmrClient` — imported lazily inside the function; port, DSMR version, key, baud rate;
 * fallback `WienerNetzeClient` for unknown/default providers.
 
@@ -172,7 +175,8 @@ Coordinator mapping:
 
 | Adapter | Source and transport | Reading output | Caching / limits / special behaviour |
 |---------|----------------------|----------------|--------------------------------------|
-| `WienerNetzeClient` | Smart Meter Portal web session/API (OAuth/PKCE-style login; legacy `constants.py`) | Cumulative `1-1:1.8.0`/`1-1:2.8.0` meter readings in Wh; optional ready-made consumption stats | Session login; historical API queries by metering point |
+| `WienerNetzeClient` | Smart Meter Portal web session/API (PKCE login, runtime app-config URLs/keys, refresh token) | Cumulative meter readings; quarter-hour `bewegungsdaten` consumption/feed-in (`QUARTER_HOUR`, Wh) or sensor-only daily fallback (`DAY`); statistic-only grid/community split; ready-made daily stats | Contracts/metadata/profile/bewegungsdaten caches, active-contract selection, response metering-point validation, 30 s timeouts, one re-login on 401/403, 429 `Retry-After`, masked logs, three-year floor, four history reads per poll |
+| `WienerNetzeOfficialClient` | Official developer API: OAuth2 `client_credentials`, `x-Gateway-APIKey`, `$rootArray` discovery, `/messwerte` (`METER_READ`/`DAY`/`QUARTER_HOUR`) | Same normalised reading shapes (preview; units assumed Wh/kWh) | Optional `auth_mode: official`; token cache with safety margin; retry once on 401/403; 429 `Retry-After`; no EEG split unless API exposes roles |
 | `NetzNoeClient` | `/orchestration` ASP.NET JSON login + session cookie; `ConsumptionRecord/Day` | Daily consumption (`wertetyp=DAY`) in Wh; energy-community total, grid leftover and self-coverage readings | Never requests current day; handles empty login body; `context=2` on metering point requests; sums own community record only |
 | `EnergiedatenAtClient` | REST API key (`smart-meters:read`, `data:read`) | Daily aggregated consumption/feed-in from 15-minute values (`DAY`, Wh) | Reads 7-day window with `from`/`to`/`order=asc`; paginates cursor; prefers `G.01` over `P.01`; client-side OBIS filtering; Vienna day boundaries; attributes `day`, `period_from`, `period_to`, `source_obis_code` |
 | `EnergyliveClient` | `X-API-KEY`; `/devices`, `/devices/{id}`, `/measurements`, `/measurements/latest` | Cumulative meter readings (`METER_READ`, Wh) and instantaneous power (W) | Device/detail/measurement caches for six hours; 404 clears cache; gateways without electrical registers skipped; 403 with rate-limit hints mapped to rate limit |
@@ -242,7 +246,56 @@ Coordinator mapping:
   Login errors are re-raised. No-usable-data warnings log response field names only, not
   values.
 
-### 4.3 Salzburg Netz electricity publication handling (issue #20)
+### 4.3 Wiener Netze data modes (1.6.0-beta.1)
+
+* **Portal session:** `_perform_full_login()` fetches `/assets/app-config.json` for
+  Keycloak (`url`, `realm`, `clientId`), `b2cApiUrl`, `b2bApiUrl`, `wnsmApiUrl`,
+  `b2cApiKey` and `b2bApiKey`. PKCE (`S256`) plus `state`/`nonce`; form parsing handles
+  hidden fields and both Keycloak steps; fragment/query codes are read with `parse_qs`;
+  error pages raise `SmartmeterLoginError` without exposing text. Tokens use
+  `time.monotonic()` expiry with a 30 s safety margin; refresh token grant is used first
+  and full login only after rejection.
+* **Request hardening:** every HTTP call has a 30 s timeout. `_request_json()` maps
+  401/403 to one token refresh/re-login retry and then `SmartmeterLoginError`, 429 to
+  `SmartmeterRateLimitError` (seconds or HTTP-date `Retry-After`), 404 to
+  `SmartmeterNotFoundError`, 400/422 to `SmartmeterQueryError`, 5xx to
+  `SmartmeterConnectionError`. URLs are joined with `_join_url()` so the `/1.0` gateway
+  path segment is preserved. Logs name endpoint/status/field names only; identifiers are
+  masked (`…last4`).
+* **Caching and selection:** contracts are cached per day; duplicate metering points prefer
+  the contract/point with `isActive`; `metering_points_to_read()` applies the options
+  selection or all active points; `describe_metering_points()` returns cached metadata
+  without a request; info sets `zaehlpunktName` from `customLabel`, `zaehlpunktAnlagentyp`
+  from `anlage.typ` and `device_model` including the `idexStatus.granularity.status`.
+* **Data flow:** a poll reads cumulative `METER_READ` over a 60-day look-back (falling back
+  to the three-year window only when empty), `zaehlwerke` role/`eagTeilnahmen` metadata and
+  `bewegungsdaten` with UTC day boundaries (`zeitpunktVon`/`zeitpunktBis`, `aggregat=NONE`,
+  `wandler=false`). `V002`/`E002` quarter-hour points become `interval_reading` with
+  `statistic_id` `asm:<zp>_consumption`/`_production`; when empty, `V001`/`E001` points
+  become a sensor-only `daily_reading`. Values are converted to Wh from `descriptor.einheit`
+  or per-record units; unknown units are skipped with a warning; `geschaetzt` marks
+  `ESTIMATED`. Long reads are chunked (31 days quarter-hour, 366 days daily); poll results
+  cache per day and reopen at 12:00 Vienna when yesterday is missing.
+* **Energy community split:** active `eagTeilnahmen` (`status: A` and date range covering
+  today) or `G001`/`U001`/`G003` roles set `eeg_active`. `G001`/`U001` quarter-hour points
+  and per-timestamp `V002 - G001` / `E002 - U001` (negative clamped to 0, missing side
+  skipped) become statistic-only readings (`obisCode` omitted): `_grid`/`_eeg`,
+  `_production_grid`/`_production_eeg`. Grid failure is logged and non-fatal; daily values
+  are never used for split roles.
+* **Deduplication/publication:** `_without_shadowed_cumulative()` removes a cumulative
+  reading whose OBIS is also emitted as an interval/daily reading in the same poll, so the
+  sensor platform creates no duplicate unique IDs. `_apply_settles_at()` adds `settles_at`
+  at 12:00 Vienna while yesterday is missing before noon; `data_until` drives the Latest
+  Data entity.
+* **Official API mode:** `WienerNetzeOfficialClient` uses OAuth2 `client_credentials`
+  against the runtime Keycloak token endpoint; requests send `Authorization: Bearer` and
+  `x-Gateway-APIKey` to `WN_SMART_METER_API/1.0`. `GET /zaehlpunkte` accepts a list or
+  `$rootArray`; `GET /zaehlpunkte/{zp}/messwerte` takes `datumVon`, `datumBis`,
+  `wertetyp`. Responses are split by OBIS direction (`:1.` consumption, `:2.` feed-in) and
+  converted to the shared reading builders. The API description is marked preview/not
+  live-tested in the reference implementation.
+
+### 4.4 Salzburg Netz electricity publication handling (issue #20)
 
 * **Fallback window:** a poll reads `[today - reread_days, api_today]`. If that window
   returns no records, `historical_data()` reads once more with `FALLBACK_REREAD_DAYS`
@@ -489,7 +542,13 @@ hashes the key for the unique ID and masks the entry label.
 
 ### 9.2 Provider-specific flows
 
-* **Wiener Netze / Netz Niederösterreich** — defaults (username and password).
+* **Wiener Netze** — `WienerNetzeFlow(RegionalFlow)` offers `auth_mode` (`portal` default or
+  `official` preview), portal username/password or `client_id`/`client_secret`/`api_key`,
+  validates only the fields of the selected mode, hashes the official client identifier in
+  the unique ID, supports re-authentication for both modes (a blank secret keeps the stored
+  one) and offers `RegionalFlow` options (metering points, `reread_days`, `history`, scan
+  interval). Existing portal entries need no migration.
+* **Netz Niederösterreich** — defaults (username and password).
 * **Regional providers (Stromnetz Graz, Netz Burgenland, LINZ NETZ, Netz Oberösterreich,
   E-Werk Gösting, Stadtwerke Amstetten, mein-portal.at, enVIEW)** — `RegionalFlow`
   supplies options for metering-point selection, `reread_days`, `history` and the scan
@@ -551,9 +610,9 @@ Translations live in `strings.json` and `translations/{en,de,es,fr,it}.json`; En
 }
 ```
 
-`TO_REDACT = {api_key, encryption_key, password, token, username}`. Entry titles never
-contain credentials. Log messages mask secrets and gas warnings name response fields
-only.
+`TO_REDACT = {api_key, encryption_key, password, token, username, client_id, client_secret}`.
+Entry titles never contain credentials. Log messages mask secrets and gas/Wiener Netze
+warnings name response fields only.
 
 ---
 
@@ -581,6 +640,9 @@ Test files (pytest, `pytest-homeassistant-custom-component`):
 | `test_mein_portal_generic.py` | Host validation/normalisation for mein-portal.at and enVIEW, generic client construction, existing provider hosts, factory |
 | `test_reading_builders.py` | History/re-read helper, metering-point selection, interval/daily reading builders |
 | `test_reauth_and_options.py` | Re-authentication, credential update, regional history/re-read/metering-point options, portal-address validation |
+| `test_wienernetze_client.py` | Portal PKCE/login/refresh, runtime app-config URLs/keys, status/429 mapping, masked logs, contract cache/active duplicate, ZP validation, quarter-hour/daily fallback, EEG split, caching/settling, consumption stats, official API client |
+| `test_wienernetze_flow.py` | Portal/official setup, mode validation, re-auth, metering point/reread/history options, coordinator options, diagnostics redaction |
+| `test_wienernetze_statistics.py` | Wiener Netze coordinator → quarter-hour + EEG statistic-only readings → recorder statistics |
 | `test_regional_statistics.py` | Coordinator poll → reading builders → recorder statistics; daily fallback is not imported |
 | `test_statistics_history.py` | History read chunking, empty/refused months, per-poll read cap and resumption, statistic billing acceptance |
 
@@ -595,24 +657,25 @@ python -m venv .venv
 The HA test harness imports Unix-only modules; full suite runs under Linux/WSL. On
 Windows, individual client tests that avoid HA fixtures can run with
 `--noconftest -p no:homeassistant`; the HA-dependent suite requires compatibility stubs.
-At the 1.5.1-beta.3 pre-release the suite contains 263 tests and passes (254 at
-1.5.1-beta.2, 230 at 1.5.1-beta.1, 170 at 1.5.0).
+At the 1.6.0-beta.1 pre-release the suite contains 307 tests and passes (263 at
+1.5.1-beta.3, 254 at 1.5.1-beta.2, 230 at 1.5.1-beta.1, 170 at 1.5.0).
 
 ---
 
 ## 12. Release and versioning
 
 * The version lives in `custom_components/asm/manifest.json`; the current pre-release sets
-  `"version": "1.5.1-beta.3"`.
-* `CHANGELOG.md` follows Keep a Changelog and Semantic Versioning; the 1.5.1-beta.1 entry
-  records the regional provider adapters and configurable mein-portal.at support, the
-  1.5.1-beta.2 entry records enVIEW, re-authentication and regional options, the
-  1.5.1-beta.3 entry records the Salzburg Netz issue #20 fixes, and the 1.5.0 entry records
-  the Salzburg Netz gas support (issue #19) and documentation set.
+  `"version": "1.6.0-beta.1"`.
+* `CHANGELOG.md` follows Keep a Changelog and Semantic Versioning; the 1.6.0-beta.1 entry
+  records the Wiener Netze quarter-hour/statistics, energy-community split, hardening and
+  official API preview, the 1.5.1-beta.1 entry the regional provider adapters and
+  configurable mein-portal.at support, the 1.5.1-beta.2 entry enVIEW, re-authentication and
+  regional options, the 1.5.1-beta.3 entry the Salzburg Netz issue #20 fixes, and the 1.5.0
+  entry the Salzburg Netz gas support (issue #19) and documentation set.
 * Release tags use the bare version (`1.5.0`, `1.5.1-beta.1`, `1.5.1-beta.2`,
-  `1.5.1-beta.3`) like previous releases; GitHub releases are created from the tag with
-  release notes derived from the changelog. A version with a `-beta.N` suffix is published
-  as a GitHub pre-release.
+  `1.5.1-beta.3`, `1.6.0-beta.1`) like previous releases; GitHub releases are created from
+  the tag with release notes derived from the changelog. A version with a `-beta.N` suffix
+  is published as a GitHub pre-release.
 * Documentation files to keep in sync for a release:
   * `README.md` — interactive user guide with topic jump links.
   * `info.md` — short Marketplace/HACS summary.

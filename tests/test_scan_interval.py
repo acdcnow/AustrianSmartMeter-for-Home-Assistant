@@ -81,7 +81,7 @@ def test_the_form_asks_a_live_provider_in_seconds() -> None:
 @pytest.mark.parametrize(
     ("provider", "expected"),
     [("energylive", "scan_interval_seconds"), ("dsmr", "scan_interval_seconds"),
-     ("wiener_netze", "scan_interval")],
+     ("netz_noe", "scan_interval")],
 )
 async def test_the_options_form_uses_the_providers_unit(
     hass: HomeAssistant, provider: str, expected: str

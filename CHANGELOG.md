@@ -6,6 +6,54 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 The current line requires **Home Assistant 2026.9** or newer.
 
+## [1.6.0-beta.1] - 2027-01-01
+
+### Added
+
+* **Wiener Netze quarter-hour data and long-term statistics.** The portal client reads the
+  quarter-hour `bewegungsdaten` series (`V002` consumption, `E002` feed-in) using the
+  portal's `zaehlwerke` role metadata, imports complete hours as `asm:<metering point>_consumption`
+  and `asm:<metering point>_production`, and falls back to a sensor-only daily reading when
+  quarter-hour values are empty. Cumulative consumption/feed-in sensors remain available.
+* **Wiener Netze energy-community split.** Active `eagTeilnahmen` are detected from
+  `zaehlwerke`; grid residual (`G001`/`U001`) and community share (`V002 - G001` /
+  `E002 - U001`, clamped to zero) are imported as statistic-only readings
+  `asm:<metering point>_grid` / `_eeg` and `_production_grid` / `_production_eeg` without
+  mixing daily and quarter-hour values.
+* **Optional official Wiener Netze developer API auth mode** (`auth_mode: official`,
+  preview): OAuth2 client credentials plus `x-Gateway-APIKey`, `$rootArray` metering point
+  discovery and `METER_READ` / `DAY` / `QUARTER_HOUR` readings. Portal login remains the
+  default.
+* **Wiener Netze options and re-authentication.** Metering point selection, re-read days,
+  history depth and scan interval are editable; re-authentication updates portal or OAuth
+  credentials while keeping options and statistics.
+
+### Fixed
+
+* **Wiener Netze request URL and runtime configuration.** API paths preserve the `/1.0`
+  version segment; URLs, gateway keys and Keycloak settings are read from the public
+  app-config at runtime with safe fallbacks.
+* **Wiener Netze session and error handling.** Requests use timeouts; token refresh and one
+  re-login retry on HTTP 401/403, HTTP 429 mapped to `SmartmeterRateLimitError` with
+  `Retry-After`, and status/error mapping for 400/404/5xx. Logs mask identifiers and never
+  contain tokens, passwords or client secrets; diagnostics redact `client_id` and
+  `client_secret`.
+* **Wiener Netze polling efficiency and fail-safety.** Contracts, metering-point metadata,
+  bewegungsdaten and consumption statistics are cached; duplicate metering points prefer the
+  active contract; response metering-point numbers are validated; the default poll reads a
+  short window instead of three years of `METER_READ` on every poll; a failed grid/community
+  role does not break the total reading; publication-aware `settles_at` refreshes at noon
+  while yesterday is missing; `data_until` powers the **Latest Data** sensor.
+* **Wiener Netze device names** use `customLabel` (`zaehlpunktName`) and expose the
+  `QUARTER_HOUR` granularity in the device model.
+
+### Tests and documentation
+
+* New mocked Wiener Netze client, flow, options, diagnostics and recorder/statistics tests;
+  no live credentials are used. Full suite passes with 307 tests.
+* README, `info.md`, ACD and SDD document the Wiener Netze data modes, options, statistics,
+  Energy dashboard choices and official API preview.
+
 ## [1.5.1-beta.3] - 2027-01-01
 
 ### Added

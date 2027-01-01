@@ -3,7 +3,7 @@
 **Project:** Austria Smartmeter for Home Assistant  
 **Integration domain:** `asm`  
 **Repository:** `acdcnow/AustrianSmartMeter-for-Home-Assistant`  
-**Version:** `1.5.1-beta.3`  
+**Version:** `1.6.0-beta.1`  
 **Status:** Pre-release  
 **Last updated:** 2027-01-01
 
@@ -299,10 +299,11 @@ the port.
 **Context.** Debugging a user's setup requires config-entry data and coordinator state, but
 credentials and personal data must not leak.
 
-**Decision.** `diagnostics.py` redacts API keys, tokens, usernames, passwords and encryption
-keys before returning entry data and last payload. Log messages mask secrets. Devices are
-created per metering point/Anlage and can be deleted only when the entry no longer reads
-that identifier.
+**Decision.** `diagnostics.py` redacts API keys, tokens, usernames, passwords, encryption
+keys and OAuth client credentials (`client_id`, `client_secret`) before returning entry
+data and last payload. Log messages mask secrets and provider identifiers; Wiener Netze
+logs name status codes and field names only. Devices are created per metering point/Anlage
+and can be deleted only when the entry no longer reads that identifier.
 
 **Consequences.** Users can share diagnostics for support. Removed/unticked metering points
 leave deletable devices rather than stale permanently registered devices.
@@ -343,6 +344,26 @@ The clients consume the same helpers from `api/reading_builders.py`.
 **Consequences.** Password changes keep entities and statistics; multi-meter accounts can
 hide unwanted points without deleting devices permanently; history imports stay bounded and
 portal-specific limits remain the upper bound.
+
+### DEC-14 — Wiener Netze portal and official API modes
+
+**Context.** The Wiener Netze portal returns quarter-hour `bewegungsdaten`, supports an
+active energy-community split and has an optional official developer API. Its web portal
+was initially read with a minimal login and a fixed three-year `METER_READ` query per poll.
+
+**Decision.** `WienerNetzeClient` reads the public app-config at runtime, logs in with PKCE
+and refresh tokens, caches contracts/metadata/bewegungsdaten, validates returned metering
+points, selects the active duplicate contract and reads a short cumulative window by
+default. Quarter-hour values (`V002`/`E002`) drive hourly statistics; empty quarter-hour
+values fall back to a sensor-only daily reading. Active `eagTeilnahmen` add statistic-only
+grid/community readings (`G001`/`U001`, `V002-G001`, `E002-U001`, clamped). An optional
+`WienerNetzeOfficialClient` (`auth_mode: official`, preview) uses OAuth2 client credentials
+and `x-Gateway-APIKey`. Both modes share the `RegionalFlow` options and re-authentication.
+
+**Consequences.** Existing portal entries and cumulative sensors keep working. The Energy
+dashboard can use hourly quarter-hour statistics and, for community members, grid/community
+split statistics without daily/quarter-hour double counting. The portal remains the
+recommended default; the official API is isolated and clearly marked preview.
 
 ---
 
@@ -398,8 +419,8 @@ previous readings.
 ### 6.3 Settle refresh
 
 Some providers publish a day only after a later publication time (for example E-Werk
-Gösting/Stadtwerke Amstetten: settled at 12:00 on the following day; Salzburg Netz:
-published between 10:00 and 12:00 the next day). A reading can carry `settles_at`. The
+Gösting/Stadtwerke Amstetten: settled at 12:00 on the following day; Salzburg Netz and
+Wiener Netze: published around the next day up to 12:00). A reading can carry `settles_at`. The
 coordinator schedules one refresh at the earliest `settles_at` plus five minutes,
 regardless of the scan interval, so held-back values are fetched promptly. Salzburg
 readings that still lack yesterday before 12:00 carry `settles_at` at 12:00 Vienna, which
@@ -434,7 +455,7 @@ provider-specific options (for example Salzburg `reread_days`/`history`) take ef
 
 | Provider | Transport / auth | Primary data | Special architecture |
 |----------|------------------|--------------|----------------------|
-| Wiener Netze | Portal login (OAuth/PKCE flow) | Cumulative consumption/feed-in (Wh) + stat values | Legacy adapter; portal pages parsed for session/API |
+| Wiener Netze | Portal login (PKCE + refresh, runtime app-config) or official OAuth2 client credentials (preview) | Cumulative sensors; quarter-hour/hourly statistics; EEG grid/community split; daily fallback | Cached contracts/metadata/bewegungsdaten, masked logs, 401/403 retry, 429 pause, three-year floor, four history reads per poll |
 | Netz Niederösterreich (EVN) | ASP.NET JSON login, session cookie | Daily consumption and energy-community split | Never requests current day; `context=2`; handles empty login body |
 | energiedaten.at | REST API key (`X-API-Key`/Bearer) | Daily aggregated interval data in Wh | Reads a multi-day window, prefers total `G.01` over `P.01`, cursor pagination |
 | energyLIVE | API key (`X-API-KEY`) | Cumulative Wh + instantaneous W | Device/measurement discovery cached for six hours; gateway ignored |
@@ -464,9 +485,11 @@ Detailed provider contracts and module-level data shapes are in the [SDD](SDD.md
 * Complete-hour checks prevent partial hours from entering long-term statistics.
 * Corrections and re-reads are idempotent; duplicate periods/intervals are deduplicated by
   timestamp.
-* Provider-specific windows avoid asking for dates beyond API limits (Salzburg three-year
-  floor, Gösting 30-day QH window, NÖ never current day, Graz 31-day chunks, Netz OÖ
-  12-month history floor).
+* Provider-specific windows avoid asking for dates beyond API limits (Wiener Netze and
+  Salzburg three-year floor, Gösting 30-day QH window, NÖ never current day, Graz 31-day
+  chunks, Netz OÖ 12-month history floor).
+* Wiener Netze daily fallbacks never carry `statistic_id`, and a cumulative reading is
+  suppressed when the same OBIS is emitted as an interval/daily reading in the same poll.
 
 ### 8.2 Performance and rate limits
 
@@ -476,20 +499,26 @@ Detailed provider contracts and module-level data shapes are in the [SDD](SDD.md
 * Poll intervals: portals default 360 minutes, minimum 60; live providers poll in seconds,
   default still 360 minutes until user changes it, minimum 10.
 * HTTP 429 pauses scan intervals and provider-local categories; history reads are chunked
-  and, for Salzburg, capped per poll so a first import leaves request headroom for polls.
+  and, for Wiener Netze and Salzburg, capped per poll so a first import leaves request
+  headroom for polls.
+* Wiener Netze caches contracts, profile metadata, bewegungsdaten and consumption stats and
+  reads a short cumulative window by default instead of three years of `METER_READ` every
+  poll.
 * A metering point read that fails or returns nothing keeps the previous readings, so a
   transient refusal or publication pause does not blank sensors.
 
 ### 8.3 Security and privacy
 
-* API keys/tokens/passwords are redacted from diagnostics and masked in logs.
-* Unique IDs for API-key/connection providers are hashed rather than embedding secrets.
+* API keys/tokens/passwords/OAuth client secrets are redacted from diagnostics and masked
+  in logs; Wiener Netze logs never include tokens or client secrets.
+* Unique IDs for API-key/connection providers and the Wiener Netze official client ID are
+  hashed rather than embedding secrets.
 * Gas/meter warning logs name response field names, not personal values.
 * Integration never writes to provider portals.
 
 ### 8.4 Compatibility and maintainability
 
-* Home Assistant 2026.9 or newer; config entry version 1; manifest version `1.5.1-beta.3`
+* Home Assistant 2026.9 or newer; config entry version 1; manifest version `1.6.0-beta.1`
   (pre-release).
 * Provider flows and clients are separate modules; tests cover flows, intervals, clients,
   gas parsing/statistics, statistics history and mocked regional portal flows.
@@ -502,7 +531,8 @@ Detailed provider contracts and module-level data shapes are in the [SDD](SDD.md
 
 | Risk / limitation | Impact | Mitigation |
 |-------------------|--------|------------|
-| Undocumented provider JSON/portal shapes (Salzburg, mein-portal, Graz, Burgenland, LINZ NETZ, Netz OÖ) | Shape changes can yield empty readings, warnings or a stable portal-change error | Tolerant field lookup, field-name logging, focused mocked tests and fake fixtures; no live credentials in tests |
+| Undocumented provider JSON/portal shapes (Wiener Netze, Salzburg, mein-portal, Graz, Burgenland, LINZ NETZ, Netz OÖ) | Shape changes can yield empty readings, warnings or a stable portal-change error | Tolerant field lookup, field-name logging, focused mocked tests and fake fixtures; no live credentials in tests |
+| Official Wiener Netze developer API preview | Reference API description was not live-tested everywhere; units/endpoints may differ | Optional `auth_mode: official`, documented preview wording, tolerant parsing/unit conversion, mocked tests, portal login default |
 | API quotas (Salzburg, Selectra, energiedaten.at, energyLIVE, regional portals) | Repeated polls could exhaust quota | Daily/time-window caches, bounded history, rate-limit pauses, quota-aware Selectra cache |
 | External statistics costs | Energy dashboard cannot attach entity prices to external statistics | Documented; users select external statistic as source without costs |
 | Local DSMR port exclusivity | Two processes opening the P1 port cause no telegram | Documented: do not run HA's own DSMR integration against the same port |
@@ -519,6 +549,6 @@ Detailed provider contracts and module-level data shapes are in the [SDD](SDD.md
 * [README](../README.md) — installation, provider setup, sensors, Energy dashboard and
   troubleshooting.
 * [CHANGELOG](../CHANGELOG.md) — release history, including 1.5.0 gas support, the
-  1.5.1-beta.1/1.5.1-beta.2 provider and UX additions and the 1.5.1-beta.3 Salzburg
-  reliability fixes.
+  1.5.1-beta.1/1.5.1-beta.2 provider and UX additions, the 1.5.1-beta.3 Salzburg
+  reliability fixes and the 1.6.0-beta.1 Wiener Netze improvements.
 * [info.md](../info.md) — short Marketplace/HACS summary.
