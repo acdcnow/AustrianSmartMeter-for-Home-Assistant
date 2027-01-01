@@ -136,7 +136,7 @@ layers see it.
 | Providers enforce request quotas and return HTTP 429 | Provider-local caching and throttles, coordinator pause with `Retry-After`, bounded history windows |
 | Provider JSON shapes are sometimes undocumented or unstable | Tolerant record lookup, field folding, conservative "no value rather than wrong value" parsing |
 | Credentials and personal data must not leak | Unique IDs hash API keys/connection strings; diagnostics redact secrets; warnings log field names rather than values |
-| Home Assistant integration APIs change across releases | Explicit compatibility with Home Assistant 2026.9+; `entry.runtime_data`, `ConfigFlowResult`, `DataUpdateCoordinator`, recorder statistics APIs |
+| Home Assistant integration APIs change across releases | Explicit compatibility with Home Assistant 2026.12+; `entry.runtime_data`, `ConfigFlowResult`, `DataUpdateCoordinator`, recorder statistics APIs |
 | Gas meters have no load profile but still belong to an account | Separate gas route inside the Salzburg client, a m³ sensor and billed-period statistics path |
 
 ---
@@ -518,11 +518,11 @@ Detailed provider contracts and module-level data shapes are in the [SDD](SDD.md
 
 ### 8.4 Compatibility and maintainability
 
-* Home Assistant 2026.9 or newer; config entry version 1; manifest version `1.6.0`.
+* Home Assistant 2026.12 or newer; config entry version 1; manifest version `1.6.0`.
 * Provider flows and clients are separate modules; tests cover flows, intervals, clients,
   gas parsing/statistics, statistics history and mocked regional portal flows.
 * Documentation set: README (user), ACD (architecture), SDD (design), CHANGELOG (release
-  history), info.md (HACS/Marketplace summary).
+  history), info.md (Home Assistant Marketplace summary).
 
 ---
 
@@ -550,4 +550,4 @@ Detailed provider contracts and module-level data shapes are in the [SDD](SDD.md
 * [CHANGELOG](../CHANGELOG.md) — release history, including 1.5.0 gas support, the
   1.5.1-beta.1/1.5.1-beta.2 provider and UX additions, the 1.5.1-beta.3 Salzburg
   reliability fixes and the 1.6.0-beta.1 Wiener Netze improvements.
-* [info.md](../info.md) — short Marketplace/HACS summary.
+* [info.md](../info.md) — short Home Assistant Marketplace summary.

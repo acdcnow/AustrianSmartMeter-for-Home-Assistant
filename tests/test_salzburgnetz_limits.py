@@ -6,7 +6,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 from homeassistant.core import HomeAssistant
-from pytest_homeassistant_custom_component.common import MockConfigEntry
+from pytest_homeassistant.common import MockConfigEntry
 from requests.structures import CaseInsensitiveDict
 
 from custom_components.asm.api import client_salzburgnetz as module

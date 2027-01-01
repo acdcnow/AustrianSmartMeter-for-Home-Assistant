@@ -33,8 +33,8 @@
         "data_description": {
           "gpnr": "Die Kundennummer, für die der API-Schlüssel erstellt wurde, wie im Serviceportal angezeigt.",
           "baudrate": "Die Geschwindigkeit der P1-Schnittstelle. *Automatic* verwendet die Rate der gewählten DSMR-Version: 115200 baud ab DSMR 4 (auch für Q3D und den Sagemcom T210-D-R), 9600 baud für DSMR 2.2. Ein `socket://`-Leser ignoriert den Wert; ändern Sie ihn nur, wenn der Anschluss Ihres Zählers abweicht.",
-          "portal_host": "Die Adresse des mein-portal.at-Portals Ihres Netzbetreibers, zum Beispiel https://kindberg-davidvo.mein-portal.at/kundenportal.",
-          "enview_host": "Die Adresse des enVIEW-Portals Ihres Netzbetreibers, zum Beispiel https://<Betreiber>/enVIEW.Portal/.",
+          "portal_host": "Die Adresse des mein-portal.at-Portals Ihres Netzbetreibers, zum Beispiel kindberg-davidvo.mein-portal.at/kundenportal.",
+          "enview_host": "Die Adresse des enVIEW-Portals Ihres Netzbetreibers, zum Beispiel betreiber.example.at/enVIEW.Portal/.",
           "auth_mode": "Die Portal-Anmeldung verwendet E-Mail-Adresse und Passwort des Smart-Meter-Portals. Die offizielle Entwickler-API verwendet OAuth2-Client-Zugangsdaten und einen API-Schlüssel (Vorschau).",
           "client_id": "Client-ID der Wiener-Netze-Entwicklerportal-App (offizieller API-Modus).",
           "client_secret": "Client-Secret der Wiener-Netze-Entwicklerportal-App (offizieller API-Modus)."
@@ -65,8 +65,8 @@
         "data_description": {
           "gpnr": "Die Kundennummer, für die der API-Schlüssel erstellt wurde, wie im Serviceportal angezeigt.",
           "baudrate": "Die Geschwindigkeit der P1-Schnittstelle. *Automatic* verwendet die Rate der gewählten DSMR-Version: 115200 baud ab DSMR 4 (auch für Q3D und den Sagemcom T210-D-R), 9600 baud für DSMR 2.2. Ein `socket://`-Leser ignoriert den Wert; ändern Sie ihn nur, wenn der Anschluss Ihres Zählers abweicht.",
-          "portal_host": "Die Adresse des mein-portal.at-Portals Ihres Netzbetreibers, zum Beispiel https://kindberg-davidvo.mein-portal.at/kundenportal.",
-          "enview_host": "Die Adresse des enVIEW-Portals Ihres Netzbetreibers, zum Beispiel https://<Betreiber>/enVIEW.Portal/.",
+          "portal_host": "Die Adresse des mein-portal.at-Portals Ihres Netzbetreibers, zum Beispiel kindberg-davidvo.mein-portal.at/kundenportal.",
+          "enview_host": "Die Adresse des enVIEW-Portals Ihres Netzbetreibers, zum Beispiel betreiber.example.at/enVIEW.Portal/.",
           "auth_mode": "Die Portal-Anmeldung verwendet E-Mail-Adresse und Passwort des Smart-Meter-Portals. Die offizielle Entwickler-API verwendet OAuth2-Client-Zugangsdaten und einen API-Schlüssel (Vorschau).",
           "client_id": "Client-ID der Wiener-Netze-Entwicklerportal-App (offizieller API-Modus).",
           "client_secret": "Client-Secret der Wiener-Netze-Entwicklerportal-App (offizieller API-Modus)."
@@ -78,7 +78,7 @@
       },
       "salzburgnetz": {
         "title": "Salzburg Netz: Einstellungen",
-        "description": "Wählen Sie die Zählpunkte, die gelesen werden sollen. Bei jedem steht, was Salzburg Netz dazu angibt, soweit vorhanden: Sparte (Strom, Gas), Anlagenart, Produkt und Adresse und in Klammern die Gerätenummern. Ein Zählpunkt, dessen Verträge alle beendet sind, etwa an einer früheren Adresse, steht am Ende mit dem Vertragszeitraum und ist nicht angehakt.\n\nDie Einstellungen unten legen fest, was gelesen wird und was der erste Import in die Langzeitstatistik schreibt, die das Energie-Dashboard verwendet. Alles lässt sich später in den Optionen der Integration ändern. Gaszählpunkte haben kein Lastprofil: Sie erhalten einen Sensor „Gas Meter Reading“ in m³ und die abgerechnete Gasenergie in kWh als Langzeitstatistik `asm:<Zählpunkt>_gas_energy`.",
+        "description": "Wählen Sie die Zählpunkte, die gelesen werden sollen. Bei jedem steht, was Salzburg Netz dazu angibt, soweit vorhanden: Sparte (Strom, Gas), Anlagenart, Produkt und Adresse und in Klammern die Gerätenummern. Ein Zählpunkt, dessen Verträge alle beendet sind, etwa an einer früheren Adresse, steht am Ende mit dem Vertragszeitraum und ist nicht angehakt.\n\nDie Einstellungen unten legen fest, was gelesen wird und was der erste Import in die Langzeitstatistik schreibt, die das Energie-Dashboard verwendet. Alles lässt sich später in den Optionen der Integration ändern. Gaszählpunkte haben kein Lastprofil: Sie erhalten einen Sensor „Gas Meter Reading“ in m³ und die abgerechnete Gasenergie in kWh als Langzeitstatistik `asm:ZAEHLPUNKT_gas_energy`.",
         "data": {
           "metering_points": "Zählpunkte",
           "reread_days": "Tage, die jede Aktualisierung erneut liest",
@@ -129,13 +129,13 @@
           "metering_points": "Nur die ausgewählten Zählpunkte werden gelesen. Leer lassen, um alle zu lesen. Die Liste stammt von der letzten erfolgreichen Aktualisierung; wenn die Integration nicht geladen ist, geben Sie die Kennungen durch Komma getrennt ein.",
           "reread_days": "Jede Aktualisierung liest so viele vergangene Tage erneut, um korrigierte Werte zu übernehmen. Mindestens 2, höchstens 14 Tage.",
           "history": "Wie weit der erste Statistikimport zurückreicht. Wird nur genutzt, solange ein Zählpunkt noch keine Statistiken hat.",
-          "portal_host": "Die https-Adresse des mein-portal.at-Portals Ihres Netzbetreibers, zum Beispiel https://kindberg-davidvo.mein-portal.at/kundenportal.",
+          "portal_host": "Die https-Adresse des mein-portal.at-Portals Ihres Netzbetreibers, zum Beispiel kindberg-davidvo.mein-portal.at/kundenportal.",
           "enview_host": "Die https-Adresse des enVIEW-Portals Ihres Netzbetreibers."
         }
       },
       "salzburgnetz": {
         "title": "Salzburg Netz: Optionen",
-        "description": "Bei jedem Zählpunkt steht, was Salzburg Netz bei der letzten Anmeldung dazu angegeben hat, soweit vorhanden: Sparte (Strom, Gas), Anlagenart, Produkt und Adresse und in Klammern die Gerätenummern. Einer, dessen Verträge alle beendet sind, steht am Ende mit dem Vertragszeitraum.\n\nBeim Speichern wird die Integration neu geladen und liest danach jeden angehakten Zählpunkt noch einmal. Gaszählpunkte haben kein Lastprofil: Sie erhalten einen Sensor „Gas Meter Reading“ in m³ und die abgerechnete Gasenergie in kWh als Langzeitstatistik `asm:<Zählpunkt>_gas_energy`.",
+        "description": "Bei jedem Zählpunkt steht, was Salzburg Netz bei der letzten Anmeldung dazu angegeben hat, soweit vorhanden: Sparte (Strom, Gas), Anlagenart, Produkt und Adresse und in Klammern die Gerätenummern. Einer, dessen Verträge alle beendet sind, steht am Ende mit dem Vertragszeitraum.\n\nBeim Speichern wird die Integration neu geladen und liest danach jeden angehakten Zählpunkt noch einmal. Gaszählpunkte haben kein Lastprofil: Sie erhalten einen Sensor „Gas Meter Reading“ in m³ und die abgerechnete Gasenergie in kWh als Langzeitstatistik `asm:ZAEHLPUNKT_gas_energy`.",
         "data": {
           "metering_points": "Zählpunkte",
           "reread_days": "Tage, die jede Aktualisierung erneut liest",

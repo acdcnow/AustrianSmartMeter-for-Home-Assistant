@@ -33,8 +33,8 @@
         "data_description": {
           "gpnr": "Le numéro client pour lequel la clé API a été créée, tel qu'affiché dans le portail de service.",
           "baudrate": "La vitesse de l'interface P1. *Automatic* reprend le débit de la version DSMR choisie : 115200 bauds à partir de DSMR 4 (y compris Q3D et le Sagemcom T210-D-R), 9600 bauds pour DSMR 2.2. Un lecteur `socket://` l'ignore ; ne le modifiez que si le port de votre compteur diffère.",
-          "portal_host": "L'adresse du portail mein-portal.at de votre gestionnaire de réseau, par exemple https://kindberg-davidvo.mein-portal.at/kundenportal.",
-          "enview_host": "L'adresse du portail enVIEW de votre gestionnaire de réseau, par exemple https://<opérateur>/enVIEW.Portal/.",
+          "portal_host": "L'adresse du portail mein-portal.at de votre gestionnaire de réseau, par exemple kindberg-davidvo.mein-portal.at/kundenportal.",
+          "enview_host": "L'adresse du portail enVIEW de votre gestionnaire de réseau, par exemple operateur.example.at/enVIEW.Portal/.",
           "auth_mode": "La connexion au portail utilise l'adresse e-mail et le mot de passe du portail du compteur intelligent. L'API officielle pour développeurs utilise des identifiants OAuth2 et une clé API (aperçu).",
           "client_id": "ID client de l'application du portail développeurs Wiener Netze (mode API officiel).",
           "client_secret": "Secret client de l'application du portail développeurs Wiener Netze (mode API officiel)."
@@ -65,8 +65,8 @@
         "data_description": {
           "gpnr": "Le numéro client pour lequel la clé API a été créée, tel qu'affiché dans le portail de service.",
           "baudrate": "La vitesse de l'interface P1. *Automatic* reprend le débit de la version DSMR choisie : 115200 bauds à partir de DSMR 4 (y compris Q3D et le Sagemcom T210-D-R), 9600 bauds pour DSMR 2.2. Un lecteur `socket://` l'ignore ; ne le modifiez que si le port de votre compteur diffère.",
-          "portal_host": "L'adresse du portail mein-portal.at de votre gestionnaire de réseau, par exemple https://kindberg-davidvo.mein-portal.at/kundenportal.",
-          "enview_host": "L'adresse du portail enVIEW de votre gestionnaire de réseau, par exemple https://<opérateur>/enVIEW.Portal/.",
+          "portal_host": "L'adresse du portail mein-portal.at de votre gestionnaire de réseau, par exemple kindberg-davidvo.mein-portal.at/kundenportal.",
+          "enview_host": "L'adresse du portail enVIEW de votre gestionnaire de réseau, par exemple operateur.example.at/enVIEW.Portal/.",
           "auth_mode": "La connexion au portail utilise l'adresse e-mail et le mot de passe du portail du compteur intelligent. L'API officielle pour développeurs utilise des identifiants OAuth2 et une clé API (aperçu).",
           "client_id": "ID client de l'application du portail développeurs Wiener Netze (mode API officiel).",
           "client_secret": "Secret client de l'application du portail développeurs Wiener Netze (mode API officiel)."
@@ -78,7 +78,7 @@
       },
       "salzburgnetz": {
         "title": "Salzburg Netz : paramètres",
-        "description": "Cochez les points de comptage à lire. Chacun indique ce que Salzburg Netz en dit, dans ses propres termes et si c'est connu : l'énergie (Strom, Gas), le type d'installation, le produit et l'adresse, et entre parenthèses les numéros de compteur. Un point de comptage dont tous les contrats sont terminés, par exemple à une adresse précédente, figure à la fin avec la période du contrat et n'est pas coché.\n\nLes paramètres ci-dessous déterminent ce qui est lu et ce que la première importation écrit dans les statistiques à long terme, utilisées par le tableau de bord Énergie. Tout peut être modifié plus tard dans les options de l'intégration. Les points de comptage de gaz n'ont pas de courbe de charge : ils reçoivent un capteur Gas Meter Reading en m³ et l'énergie gaz facturée en kWh comme statistique à long terme `asm:<point de comptage>_gas_energy`.",
+        "description": "Cochez les points de comptage à lire. Chacun indique ce que Salzburg Netz en dit, dans ses propres termes et si c'est connu : l'énergie (Strom, Gas), le type d'installation, le produit et l'adresse, et entre parenthèses les numéros de compteur. Un point de comptage dont tous les contrats sont terminés, par exemple à une adresse précédente, figure à la fin avec la période du contrat et n'est pas coché.\n\nLes paramètres ci-dessous déterminent ce qui est lu et ce que la première importation écrit dans les statistiques à long terme, utilisées par le tableau de bord Énergie. Tout peut être modifié plus tard dans les options de l'intégration. Les points de comptage de gaz n'ont pas de courbe de charge : ils reçoivent un capteur Gas Meter Reading en m³ et l'énergie gaz facturée en kWh comme statistique à long terme `asm:POINT_DE_COMPTAGE_gas_energy`.",
         "data": {
           "metering_points": "Points de comptage",
           "reread_days": "Jours relus à chaque mise à jour",
@@ -129,13 +129,13 @@
           "metering_points": "Seuls les points de comptage sélectionnés sont lus. Laissez vide pour tout lire. La liste provient de la dernière mise à jour réussie ; si l'intégration n'est pas chargée, saisissez les identifiants séparés par des virgules.",
           "reread_days": "Chaque mise à jour relit ce nombre de jours passés pour prendre en compte les valeurs corrigées. Entre 2 et 14 jours.",
           "history": "Jusqu'où remonte la première importation des statistiques. Utilisé uniquement tant qu'un point de comptage n'a pas encore de statistiques.",
-          "portal_host": "L'adresse https du portail mein-portal.at de votre gestionnaire de réseau, par exemple https://kindberg-davidvo.mein-portal.at/kundenportal.",
+          "portal_host": "L'adresse https du portail mein-portal.at de votre gestionnaire de réseau, par exemple kindberg-davidvo.mein-portal.at/kundenportal.",
           "enview_host": "L'adresse https du portail enVIEW de votre gestionnaire de réseau."
         }
       },
       "salzburgnetz": {
         "title": "Salzburg Netz : options",
-        "description": "Chaque point de comptage indique ce que Salzburg Netz en a dit lors de la dernière connexion, si c'est connu : l'énergie (Strom, Gas), le type d'installation, le produit et l'adresse, et entre parenthèses les numéros de compteur. Un point dont tous les contrats sont terminés figure à la fin, avec la période du contrat.\n\nL'enregistrement recharge l'intégration, qui relit alors chaque point de comptage coché une fois de plus. Les points de comptage de gaz n'ont pas de courbe de charge : ils reçoivent un capteur Gas Meter Reading en m³ et l'énergie gaz facturée en kWh comme statistique à long terme `asm:<point de comptage>_gas_energy`.",
+        "description": "Chaque point de comptage indique ce que Salzburg Netz en a dit lors de la dernière connexion, si c'est connu : l'énergie (Strom, Gas), le type d'installation, le produit et l'adresse, et entre parenthèses les numéros de compteur. Un point dont tous les contrats sont terminés figure à la fin, avec la période du contrat.\n\nL'enregistrement recharge l'intégration, qui relit alors chaque point de comptage coché une fois de plus. Les points de comptage de gaz n'ont pas de courbe de charge : ils reçoivent un capteur Gas Meter Reading en m³ et l'énergie gaz facturée en kWh comme statistique à long terme `asm:POINT_DE_COMPTAGE_gas_energy`.",
         "data": {
           "metering_points": "Points de comptage",
           "reread_days": "Jours relus à chaque mise à jour",

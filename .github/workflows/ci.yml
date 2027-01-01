@@ -33,13 +33,13 @@ jobs:
       - name: Validate with Hassfest
         uses: home-assistant/actions/hassfest@master
 
-  hacs:
-    name: HACS Validation
+  marketplace:
+    name: Marketplace Validation
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
-      - name: Validate with HACS
+      - name: Validate for Home Assistant Marketplace
         uses: hacs/action@main
         with:
           category: integration

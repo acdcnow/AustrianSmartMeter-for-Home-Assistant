@@ -1,6 +1,6 @@
 # Austria Smartmeter for Home Assistant
 
-**Version 1.6.0** · Requires Home Assistant **2026.9** or newer
+**Version 1.6.0** · Requires Home Assistant **2026.12** or newer
 
 Custom integration for Austrian smart meters. It reads electricity and gas consumption,
 feed-in, instantaneous power, market prices and tariff planning data from grid operator
@@ -9,10 +9,12 @@ entities and long-term statistics used by the Home Assistant Energy dashboard.
 
 ## New in 1.6.0
 
-- **Packaging, privacy & lifecycle hardening:** pinned `lxml==6.2.1` for Hassfest
-  compliance, tightened diagnostics PII redaction (customer number/GPNR, postcode, address
-  fields and embedded title identifiers), added HTTP session cleanup on coordinator
-  shutdown, and added GitHub Actions CI (`pytest`, Hassfest, HACS validation).
+- **Packaging, privacy & lifecycle hardening:** updated minimum requirement to Home
+  Assistant **2026.12**, added Marketplace category (`energy.meters_monitoring`), aligned
+  pinned dependencies (`dsmr-parser==1.12.0`, `lxml==6.1.3`), tightened diagnostics PII
+  redaction (customer number/GPNR, postcode, address fields and embedded title
+  identifiers), added HTTP session cleanup on coordinator shutdown, and added GitHub
+  Actions CI (`pytest`, Hassfest, Home Assistant Marketplace validation).
 
 - **Wiener Netze quarter-hour data:** the portal client reads quarter-hour `bewegungsdaten`
   (`V002`/`E002`), imports complete hours as `asm:<metering point>_consumption` /
@@ -88,11 +90,11 @@ Reading** sensor in m³ and import billed gas energy as
 
 ## Installation
 
-**Home Assistant 2026.11 and newer:** open **Settings → Marketplace**, search for
+**Home Assistant Marketplace (2026.12 and newer):** open **Settings → Marketplace**, search for
 **Austria Smartmeter** and install the integration, or use the
 [Marketplace link](https://my.home-assistant.io/redirect/marketplace_repository/?owner=acdcnow&repository=AustrianSmartMeter-for-Home-Assistant&category=integration).
 
-**Home Assistant 2026.9 and 2026.10:** copy `custom_components/asm` to
+**Manual installation:** copy `custom_components/asm` to
 `/config/custom_components/asm` and restart Home Assistant.
 
 ## Configuration

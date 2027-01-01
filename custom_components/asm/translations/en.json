@@ -33,8 +33,8 @@
         "data_description": {
           "gpnr": "The customer number the API key was created for, as shown in the service portal.",
           "baudrate": "The speed of the P1 interface. *Automatic* uses the rate of the chosen DSMR version: 115200 baud from DSMR 4 on (including Q3D and the Sagemcom T210-D-R), 9600 baud for DSMR 2.2. A `socket://` reader ignores it; change it only if your meter's port differs.",
-          "portal_host": "The address of your grid operator's mein-portal.at portal, for example https://kindberg-davidvo.mein-portal.at/kundenportal.",
-          "enview_host": "The address of your grid operator's enVIEW portal, for example https://<operator>/enVIEW.Portal/.",
+          "portal_host": "The address of your grid operator's mein-portal.at portal, for example kindberg-davidvo.mein-portal.at/kundenportal.",
+          "enview_host": "The address of your grid operator's enVIEW portal, for example operator.example.at/enVIEW.Portal/.",
           "auth_mode": "Portal login uses the e-mail address and password of the smart meter portal. The official developer API uses OAuth2 client credentials and an API key (preview).",
           "client_id": "Client ID of the Wiener Netze developer portal app (official API mode).",
           "client_secret": "Client secret of the Wiener Netze developer portal app (official API mode)."
@@ -65,8 +65,8 @@
         "data_description": {
           "gpnr": "The customer number the API key was created for, as shown in the service portal.",
           "baudrate": "The speed of the P1 interface. *Automatic* uses the rate of the chosen DSMR version: 115200 baud from DSMR 4 on (including Q3D and the Sagemcom T210-D-R), 9600 baud for DSMR 2.2. A `socket://` reader ignores it; change it only if your meter's port differs.",
-          "portal_host": "The address of your grid operator's mein-portal.at portal, for example https://kindberg-davidvo.mein-portal.at/kundenportal.",
-          "enview_host": "The address of your grid operator's enVIEW portal, for example https://<operator>/enVIEW.Portal/.",
+          "portal_host": "The address of your grid operator's mein-portal.at portal, for example kindberg-davidvo.mein-portal.at/kundenportal.",
+          "enview_host": "The address of your grid operator's enVIEW portal, for example operator.example.at/enVIEW.Portal/.",
           "auth_mode": "Portal login uses the e-mail address and password of the smart meter portal. The official developer API uses OAuth2 client credentials and an API key (preview).",
           "client_id": "Client ID of the Wiener Netze developer portal app (official API mode).",
           "client_secret": "Client secret of the Wiener Netze developer portal app (official API mode)."
@@ -78,7 +78,7 @@
       },
       "salzburgnetz": {
         "title": "Salzburg Netz: settings",
-        "description": "Tick the metering points to read. Each one shows what Salzburg Netz says about it, in its own words and where known: the energy (Strom, Gas), the facility type, the product and the address, and the meter numbers in brackets. A metering point whose contracts have all ended, for example at an earlier address, comes last with the contract's period and is not ticked.\n\nThe settings below decide what is read and what the first import writes into the long-term statistics, which the Energy dashboard uses. You can change everything later in the integration's options. Gas metering points have no load profile: they get a Gas Meter Reading sensor in m³ and the billed gas energy in kWh as the long-term statistic `asm:<metering point>_gas_energy`.",
+        "description": "Tick the metering points to read. Each one shows what Salzburg Netz says about it, in its own words and where known: the energy (Strom, Gas), the facility type, the product and the address, and the meter numbers in brackets. A metering point whose contracts have all ended, for example at an earlier address, comes last with the contract's period and is not ticked.\n\nThe settings below decide what is read and what the first import writes into the long-term statistics, which the Energy dashboard uses. You can change everything later in the integration's options. Gas metering points have no load profile: they get a Gas Meter Reading sensor in m³ and the billed gas energy in kWh as the long-term statistic `asm:METERING_POINT_gas_energy`.",
         "data": {
           "metering_points": "Metering points",
           "reread_days": "Days each update reads again",
@@ -129,13 +129,13 @@
           "metering_points": "Only the selected metering points are read. Leave empty to read all. The list comes from the last successful update; if the integration is not loaded, enter identifiers separated by commas.",
           "reread_days": "Each update reads this many past days again to pick up corrected values. At least 2 days, at most 14.",
           "history": "How far back the first statistics import reads. Only used while a metering point has no statistics yet.",
-          "portal_host": "The https address of your operator's mein-portal.at portal, for example https://kindberg-davidvo.mein-portal.at/kundenportal.",
+          "portal_host": "The https address of your operator's mein-portal.at portal, for example kindberg-davidvo.mein-portal.at/kundenportal.",
           "enview_host": "The https address of your operator's enVIEW portal."
         }
       },
       "salzburgnetz": {
         "title": "Salzburg Netz: options",
-        "description": "Each metering point shows what Salzburg Netz said about it at the last login, where known: the energy (Strom, Gas), the facility type, the product and the address, and the meter numbers in brackets. One whose contracts have all ended comes last, with the contract's period.\n\nSaving reloads the integration, which then reads every ticked metering point once more. Gas metering points have no load profile: they get a Gas Meter Reading sensor in m³ and the billed gas energy in kWh as the long-term statistic `asm:<metering point>_gas_energy`.",
+        "description": "Each metering point shows what Salzburg Netz said about it at the last login, where known: the energy (Strom, Gas), the facility type, the product and the address, and the meter numbers in brackets. One whose contracts have all ended comes last, with the contract's period.\n\nSaving reloads the integration, which then reads every ticked metering point once more. Gas metering points have no load profile: they get a Gas Meter Reading sensor in m³ and the billed gas energy in kWh as the long-term statistic `asm:METERING_POINT_gas_energy`.",
         "data": {
           "metering_points": "Metering points",
           "reread_days": "Days each update reads again",

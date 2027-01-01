@@ -4,7 +4,7 @@ All notable changes to the **Austria Smartmeter** integration are documented in 
 file. The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and
 this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-The current line requires **Home Assistant 2026.9** or newer.
+The current line requires **Home Assistant 2026.12** or newer.
 
 ## [1.6.0] - 2027-01-01
 
@@ -17,16 +17,23 @@ following final hardening fixes:
 ### Added
 
 * **GitHub Actions CI workflow** (`.github/workflows/ci.yml`) running `pytest` on Python
-  3.14, Home Assistant **Hassfest** validation, and **HACS** validation on pushes and pull
-  requests.
+  3.14 (with `pytest-homeassistant==2026.12.3`), Home Assistant **Hassfest** validation,
+  and **Home Assistant Marketplace** validation on pushes and pull requests.
 * **Client session cleanup on unload.** `SmartmeterClient.close()` closes any persistent
   `requests.Session`, and `AustriaSmartMeterCoordinator.async_shutdown()` invokes it in the
   executor when an entry unloads or reloads.
+* **Home Assistant Marketplace category.** Added `"categories": ["energy.meters_monitoring"]`
+  to `manifest.json` and raised the minimum Home Assistant requirement to `2026.12.0`.
 
 ### Fixed
 
-* **Pinned `lxml` requirement** (`lxml==6.2.1`) in `manifest.json` and
-  `requirements_test.txt` for Home Assistant Hassfest compliance.
+* **Aligned pinned requirements with Home Assistant 2026.12** (`dsmr-parser==1.12.0`,
+  `lxml==6.1.3`) in `manifest.json` and `requirements_test.txt` for Hassfest compliance.
+* **Cleaned translation strings for Hassfest** by removing HTML-like angle-bracket
+  placeholders and hardcoded URLs across `strings.json` and all translations, and removed
+  duplicate `brand/dark_logo*.png` images.
+* **Migrated test suite to `pytest-homeassistant`** (`2026.12.3`), replacing the
+  deprecated `pytest-homeassistant-custom-component` package.
 * **Tightened diagnostics PII redaction.** Diagnostics now also redact `gpnr`, `postcode`,
   customer/address fields inside `coordinator.data` (`geschaeftspartner`, `adresse`,
   `address`, `strasse`, `hausnummer`, `stiege`, `tuer`, `postleitzahl`, `ort`), and any

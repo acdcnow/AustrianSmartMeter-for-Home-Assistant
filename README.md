@@ -7,7 +7,7 @@
 **Electricity, gas, prices and tariffs for your Home Assistant Energy dashboard.**
 
 [![Version](https://img.shields.io/badge/version-1.6.0-brightgreen?style=flat-square)](CHANGELOG.md)
-[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.9%2B-41BDF5?style=flat-square)](https://www.home-assistant.io/)
+[![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.12%2B-41BDF5?style=flat-square)](https://www.home-assistant.io/)
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
 
 [Install](#topic-install) · [Providers](#topic-providers) · [Sensors](#topic-sensors) · [Energy dashboard](#topic-energy) · [Troubleshooting](#topic-help) · [Architecture](#topic-architecture)
@@ -67,10 +67,10 @@
 
 ## Installation
 
-**Requirements:** Home Assistant **2026.9** or newer, and an account/API key/local
+**Requirements:** Home Assistant **2026.12** or newer, and an account/API key/local
 connection for at least one supported provider.
 
-### Marketplace (Home Assistant 2026.11 and newer)
+### Home Assistant Marketplace
 
 1. Open **Settings → Marketplace**.
 2. Search for **Austria Smartmeter** and select **Install**.
@@ -79,7 +79,7 @@ connection for at least one supported provider.
 You can also use the
 [Home Assistant Marketplace repository link](https://my.home-assistant.io/redirect/marketplace_repository/?owner=acdcnow&repository=AustrianSmartMeter-for-Home-Assistant&category=integration).
 
-### Manual installation (Home Assistant 2026.9 and 2026.10)
+### Manual installation
 
 1. Copy `custom_components/asm` from this repository into `/config/custom_components/asm`.
 2. Restart Home Assistant.
@@ -1032,7 +1032,7 @@ The test suite covers:
 | [docs/ACD.md](docs/ACD.md) | Architecture Concept Document — context, drivers, decisions, constraints |
 | [docs/SDD.md](docs/SDD.md) | Software Design Document — modules, contracts, data shapes, entities, tests |
 | [CHANGELOG.md](CHANGELOG.md) | Release history, including 1.6.0 |
-| [info.md](info.md) | Short Marketplace/HACS summary |
+| [info.md](info.md) | Short Home Assistant Marketplace summary |
 | [LICENSE](LICENSE) | GNU General Public License v3.0 |
 
 <details>

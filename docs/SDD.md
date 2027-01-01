@@ -678,6 +678,6 @@ At the 1.6.0-beta.1 pre-release the suite contains 307 tests and passes (263 at
   is published as a GitHub pre-release.
 * Documentation files to keep in sync for a release:
   * `README.md` — interactive user guide with topic jump links.
-  * `info.md` — short Marketplace/HACS summary.
+  * `info.md` — short Home Assistant Marketplace summary.
   * `docs/ACD.md` and `docs/SDD.md` — architecture and software design.
   * `CHANGELOG.md` — user-visible changes and release date.

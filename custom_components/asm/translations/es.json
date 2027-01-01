@@ -33,8 +33,8 @@
         "data_description": {
           "gpnr": "El número de cliente para el que se creó la clave API, tal como aparece en el portal de servicio.",
           "baudrate": "La velocidad de la interfaz P1. *Automatic* usa la velocidad de la versión DSMR elegida: 115200 baudios desde DSMR 4 (también para Q3D y el Sagemcom T210-D-R), 9600 baudios para DSMR 2.2. Un lector `socket://` lo ignora; cámbielo solo si el puerto de su contador difiere.",
-          "portal_host": "La dirección del portal mein-portal.at de su operador de red, por ejemplo https://kindberg-davidvo.mein-portal.at/kundenportal.",
-          "enview_host": "La dirección del portal enVIEW de su operador de red, por ejemplo https://<operador>/enVIEW.Portal/.",
+          "portal_host": "La dirección del portal mein-portal.at de su operador de red, por ejemplo kindberg-davidvo.mein-portal.at/kundenportal.",
+          "enview_host": "La dirección del portal enVIEW de su operador de red, por ejemplo operador.example.at/enVIEW.Portal/.",
           "auth_mode": "El inicio de sesión en el portal usa el correo electrónico y la contraseña del portal del contador inteligente. La API oficial para desarrolladores usa credenciales OAuth2 y una clave API (vista previa).",
           "client_id": "ID de cliente de la app del portal para desarrolladores de Wiener Netze (modo de API oficial).",
           "client_secret": "Secreto de cliente de la app del portal para desarrolladores de Wiener Netze (modo de API oficial)."
@@ -65,8 +65,8 @@
         "data_description": {
           "gpnr": "El número de cliente para el que se creó la clave API, tal como aparece en el portal de servicio.",
           "baudrate": "La velocidad de la interfaz P1. *Automatic* usa la velocidad de la versión DSMR elegida: 115200 baudios desde DSMR 4 (también para Q3D y el Sagemcom T210-D-R), 9600 baudios para DSMR 2.2. Un lector `socket://` lo ignora; cámbielo solo si el puerto de su contador difiere.",
-          "portal_host": "La dirección del portal mein-portal.at de su operador de red, por ejemplo https://kindberg-davidvo.mein-portal.at/kundenportal.",
-          "enview_host": "La dirección del portal enVIEW de su operador de red, por ejemplo https://<operador>/enVIEW.Portal/.",
+          "portal_host": "La dirección del portal mein-portal.at de su operador de red, por ejemplo kindberg-davidvo.mein-portal.at/kundenportal.",
+          "enview_host": "La dirección del portal enVIEW de su operador de red, por ejemplo operador.example.at/enVIEW.Portal/.",
           "auth_mode": "El inicio de sesión en el portal usa el correo electrónico y la contraseña del portal del contador inteligente. La API oficial para desarrolladores usa credenciales OAuth2 y una clave API (vista previa).",
           "client_id": "ID de cliente de la app del portal para desarrolladores de Wiener Netze (modo de API oficial).",
           "client_secret": "Secreto de cliente de la app del portal para desarrolladores de Wiener Netze (modo de API oficial)."
@@ -78,7 +78,7 @@
       },
       "salzburgnetz": {
         "title": "Salzburg Netz: ajustes",
-        "description": "Marque los puntos de medición que se leerán. Cada uno muestra lo que Salzburg Netz indica sobre él, con sus propias palabras y cuando se conoce: la energía (Strom, Gas), el tipo de instalación, el producto y la dirección, y entre paréntesis los números de contador. Un punto de medición cuyos contratos han terminado todos, por ejemplo en una dirección anterior, aparece al final con el periodo del contrato y no está marcado.\n\nLos ajustes de abajo deciden qué se lee y qué escribe la primera importación en las estadísticas a largo plazo, que usa el panel de energía. Puede cambiarlo todo más tarde en las opciones de la integración. Los puntos de medición de gas no tienen perfil de carga: reciben un sensor Gas Meter Reading en m³ y la energía de gas facturada en kWh como estadística a largo plazo `asm:<punto de medición>_gas_energy`.",
+        "description": "Marque los puntos de medición que se leerán. Cada uno muestra lo que Salzburg Netz indica sobre él, con sus propias palabras y cuando se conoce: la energía (Strom, Gas), el tipo de instalación, el producto y la dirección, y entre paréntesis los números de contador. Un punto de medición cuyos contratos han terminado todos, por ejemplo en una dirección anterior, aparece al final con el periodo del contrato y no está marcado.\n\nLos ajustes de abajo deciden qué se lee y qué escribe la primera importación en las estadísticas a largo plazo, que usa el panel de energía. Puede cambiarlo todo más tarde en las opciones de la integración. Los puntos de medición de gas no tienen perfil de carga: reciben un sensor Gas Meter Reading en m³ y la energía de gas facturada en kWh como estadística a largo plazo `asm:PUNTO_DE_MEDICION_gas_energy`.",
         "data": {
           "metering_points": "Puntos de medición",
           "reread_days": "Días que cada actualización vuelve a leer",
@@ -129,13 +129,13 @@
           "metering_points": "Solo se leen los puntos de medida seleccionados. Déjelo vacío para leer todos. La lista procede de la última actualización correcta; si la integración no está cargada, introduzca los identificadores separados por comas.",
           "reread_days": "Cada actualización vuelve a leer este número de días pasados para recoger valores corregidos. Entre 2 y 14 días.",
           "history": "Hasta dónde llega la primera importación de estadísticas. Solo se usa mientras un punto de medida aún no tiene estadísticas.",
-          "portal_host": "La dirección https del portal mein-portal.at de su operador de red, por ejemplo https://kindberg-davidvo.mein-portal.at/kundenportal.",
+          "portal_host": "La dirección https del portal mein-portal.at de su operador de red, por ejemplo kindberg-davidvo.mein-portal.at/kundenportal.",
           "enview_host": "La dirección https del portal enVIEW de su operador de red."
         }
       },
       "salzburgnetz": {
         "title": "Salzburg Netz: opciones",
-        "description": "Cada punto de medición muestra lo que Salzburg Netz indicó sobre él en el último inicio de sesión, cuando se conoce: la energía (Strom, Gas), el tipo de instalación, el producto y la dirección, y entre paréntesis los números de contador. Uno cuyos contratos han terminado todos aparece al final, con el periodo del contrato.\n\nAl guardar se recarga la integración, que después vuelve a leer cada punto de medición marcado. Los puntos de medición de gas no tienen perfil de carga: reciben un sensor Gas Meter Reading en m³ y la energía de gas facturada en kWh como estadística a largo plazo `asm:<punto de medición>_gas_energy`.",
+        "description": "Cada punto de medición muestra lo que Salzburg Netz indicó sobre él en el último inicio de sesión, cuando se conoce: la energía (Strom, Gas), el tipo de instalación, el producto y la dirección, y entre paréntesis los números de contador. Uno cuyos contratos han terminado todos aparece al final, con el periodo del contrato.\n\nAl guardar se recarga la integración, que después vuelve a leer cada punto de medición marcado. Los puntos de medición de gas no tienen perfil de carga: reciben un sensor Gas Meter Reading en m³ y la energía de gas facturada en kWh como estadística a largo plazo `asm:PUNTO_DE_MEDICION_gas_energy`.",
         "data": {
           "metering_points": "Puntos de medición",
           "reread_days": "Días que cada actualización vuelve a leer",
