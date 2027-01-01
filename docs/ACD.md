@@ -3,9 +3,9 @@
 **Project:** Austria Smartmeter for Home Assistant  
 **Integration domain:** `asm`  
 **Repository:** `acdcnow/AustrianSmartMeter-for-Home-Assistant`  
-**Version:** `1.5.1-beta.2`  
+**Version:** `1.5.1-beta.3`  
 **Status:** Pre-release  
-**Last updated:** 2026-12-29
+**Last updated:** 2027-01-01
 
 ---
 
@@ -183,8 +183,9 @@ needed, reads metering points, reads each point's historical/current data, and s
 An `asyncio.Lock` serialises the synchronous client between polls and history reads.
 
 **Consequences.** Sensors receive a single coordinator snapshot. Statistics work does not
-delay entity updates. Errors in one metering point's historical read are logged and leave
-the rest of the poll usable.
+delay entity updates. Errors in one metering point's historical read are logged, keep that
+point's previous readings and leave the rest of the poll usable; the snapshot records
+`last_error` and `last_error_at` for diagnostics, and the next successful read clears them.
 
 ### DEC-4 — Real timestamps through external long-term statistics
 
@@ -224,12 +225,18 @@ Some providers can return placeholder values before corrected values.
 example Salzburg profile periods, equipment details, readings and consumption rows).
 Salzburg's electricity path re-reads a configurable window (`reread_days`, 2–14 days) and
 imports a configurable history range (`none`, `month`, `year`, `maximum`), reading history
-in manageable chunks. Missing hours hold the import back for up to seven days before a gap
-is skipped.
+in manageable chunks. When the re-read window holds no record (for example a holiday
+publication pause), the client falls back to the last 14 days so the newest published day
+stays visible. A poll result that lacks yesterday before the 12:00 Vienna publication close
+is cached only until 12:00 and re-read once after it. Salzburg limits a statistics import
+run to four history chunks and continues on the next poll, leaving room within the daily
+request quota. Missing hours hold the import back for up to seven days before a gap is
+skipped.
 
 **Consequences.** Polling a portal at short intervals does not multiply API requests.
 Corrected late data reaches statistics on the next poll. Historical reads cost more
-requests only for missing periods.
+requests only for missing periods, and a multi-year first import spreads over several
+polls instead of exhausting the daily quota and blanking polls behind a 429 pause.
 
 ### DEC-7 — Rate-limit handling as an explicit pause
 
@@ -383,14 +390,20 @@ Provider errors are mapped:
 * unexpected exceptions are logged and become `UpdateFailed`.
 
 A failure while reading one metering point's `historical_data` is caught inside
-`_async_read_portal` and logged, leaving the point's info and other points intact.
+`_async_read_portal` and logged, leaving the point's info and other points intact. The
+point keeps its previous readings, and `last_error` / `last_error_at` are stored in the
+snapshot for diagnostics until a later poll succeeds. An empty reading list also keeps the
+previous readings.
 
 ### 6.3 Settle refresh
 
 Some providers publish a day only after a later publication time (for example E-Werk
-Gösting/Stadtwerke Amstetten: settled at 12:00 on the following day). A reading can carry
-`settles_at`. The coordinator schedules one refresh at the earliest `settles_at` plus five
-minutes, regardless of the scan interval, so held-back values are fetched promptly.
+Gösting/Stadtwerke Amstetten: settled at 12:00 on the following day; Salzburg Netz:
+published between 10:00 and 12:00 the next day). A reading can carry `settles_at`. The
+coordinator schedules one refresh at the earliest `settles_at` plus five minutes,
+regardless of the scan interval, so held-back values are fetched promptly. Salzburg
+readings that still lack yesterday before 12:00 carry `settles_at` at 12:00 Vienna, which
+also matches the publication-aware poll cache reopening at that time.
 
 ### 6.4 Options changes
 
@@ -406,8 +419,10 @@ provider-specific options (for example Salzburg `reread_days`/`history`) take ef
 * For each metering point, it processes readings with `error` first, then billed-period
   readings, then interval readings.
 * Interval readings load the last stored hour, read missing history in month chunks within
-  the history window, compare poll hours with stored hours, correct changed/missing hours,
-  hold or skip gaps, and write hourly `StatisticData` batches.
+  the history window (at most `history_reads_per_import` per run when the client sets it,
+  e.g. four for Salzburg; the next poll resumes), compare poll hours with stored hours,
+  correct changed/missing hours, hold or skip gaps, and write hourly `StatisticData`
+  batches.
 * Billed gas readings merge stored rows with newly listed periods, book each period at noon
   Vienna on its last day (subsequent periods ending the same day use following hours), and
   rewrite cumulative rows.
@@ -426,7 +441,7 @@ provider-specific options (for example Salzburg `reread_days`/`history`) take ef
 | DSMR / P1 | Local serial / `socket://` | Cumulative registers + instantaneous power | Lazy import, version-specific serial settings, encrypted telegrams via dsmr-parser |
 | aWATTar | Public REST | Day-ahead market price (ct/kWh) | No meter; one response serves all price sensors; fair-use caching |
 | Selectra | Bearer token | Tariff price bands (ct/kWh) | Questionnaire qualification; prices cached until `next_update`; quota aware |
-| Salzburg Netz | POST-only API key + GPNR | 15-minute load profiles + gas readings/bills | Checkbox metering points, tolerant JSON, per-day caches, throttle pauses, gas route |
+| Salzburg Netz | POST-only API key + GPNR | 15-minute load profiles + gas readings/bills | Checkbox metering points, tolerant JSON, publication-aware per-day caches, 14-day fallback, kept readings on errors, throttle pauses, four history reads per poll, gas route |
 | Stromnetz Graz | Portal JSON API, JWT login | 15-minute consumption; daily fallback | `readingsAvailableSince` rounding, 31-day request chunks, opt-state routing |
 | Netz Burgenland | enVIEW API, linked-account tokens | 15-minute/daily consumption and feed-in | Token refresh, multi-account/multi-meter discovery, value-identifier classification |
 | LINZ NETZ | Keycloak SSO + JSF page/CSV export | Quarter-hour consumption; daily fallback | Portal form flow, CSV parsing with DST fold, stable portal-change error codes |
@@ -460,7 +475,10 @@ Detailed provider contracts and module-level data shapes are in the [SDD](SDD.md
   daily rows; aWATTar price response; energyLIVE discovery caches).
 * Poll intervals: portals default 360 minutes, minimum 60; live providers poll in seconds,
   default still 360 minutes until user changes it, minimum 10.
-* HTTP 429 pauses scan intervals and provider-local categories; history reads are chunked.
+* HTTP 429 pauses scan intervals and provider-local categories; history reads are chunked
+  and, for Salzburg, capped per poll so a first import leaves request headroom for polls.
+* A metering point read that fails or returns nothing keeps the previous readings, so a
+  transient refusal or publication pause does not blank sensors.
 
 ### 8.3 Security and privacy
 
@@ -471,8 +489,8 @@ Detailed provider contracts and module-level data shapes are in the [SDD](SDD.md
 
 ### 8.4 Compatibility and maintainability
 
-* Home Assistant 2026.9 or newer; config entry version 1; manifest version
-  `1.5.1-beta.2` (pre-release).
+* Home Assistant 2026.9 or newer; config entry version 1; manifest version `1.5.1-beta.3`
+  (pre-release).
 * Provider flows and clients are separate modules; tests cover flows, intervals, clients,
   gas parsing/statistics, statistics history and mocked regional portal flows.
 * Documentation set: README (user), ACD (architecture), SDD (design), CHANGELOG (release
@@ -500,6 +518,7 @@ Detailed provider contracts and module-level data shapes are in the [SDD](SDD.md
 * [Software Design Document (SDD)](SDD.md) — modules, contracts, data model and test map.
 * [README](../README.md) — installation, provider setup, sensors, Energy dashboard and
   troubleshooting.
-* [CHANGELOG](../CHANGELOG.md) — release history, including 1.5.0 gas support and the
-  1.5.1-beta.1/1.5.1-beta.2 provider and UX additions.
+* [CHANGELOG](../CHANGELOG.md) — release history, including 1.5.0 gas support, the
+  1.5.1-beta.1/1.5.1-beta.2 provider and UX additions and the 1.5.1-beta.3 Salzburg
+  reliability fixes.
 * [info.md](../info.md) — short Marketplace/HACS summary.

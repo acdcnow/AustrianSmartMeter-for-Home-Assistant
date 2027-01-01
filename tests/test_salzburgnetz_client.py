@@ -1,5 +1,5 @@
 """Tests of the Salzburg Netz client: metering points, both load profiles, re-read window and history."""
-from datetime import date
+from datetime import date, datetime
 from unittest.mock import patch
 
 import pytest
@@ -9,6 +9,7 @@ from custom_components.asm.api.client import get_client
 from custom_components.asm.api.client_salzburgnetz import SalzburgNetzClient
 
 TODAY = date(2026, 11, 7)
+NOW = datetime(2026, 11, 7, 13, 0, tzinfo=module._vienna())
 OWN = "AT0040000000000000000000000000001"
 OTHER = "AT0040000000000000000000000000002"
 COMMUNITY = "AT00400000000RC100000000000000001"
@@ -52,7 +53,11 @@ def _client(**settings) -> SalzburgNetzClient:
 @pytest.fixture(autouse=True)
 def _today():
     """Fix the client's day, in Vienna and at the API."""
-    with patch.object(module, "_today", return_value=TODAY), patch.object(module, "_api_today", return_value=TODAY):
+    with (
+        patch.object(module, "_today", return_value=TODAY),
+        patch.object(module, "_api_today", return_value=TODAY),
+        patch.object(module, "_now", return_value=NOW),
+    ):
         yield
 
 
@@ -301,3 +306,120 @@ def test_no_period_ends_after_the_api_date(first: date | None, last: date | None
     else:
         assert post.call_count > 0
         assert {(call.args[1]["AB"], call.args[1]["BIS"]) for call in post.call_args_list} == {period}
+
+
+def test_an_empty_poll_window_falls_back_to_the_newest_published_day() -> None:
+    """A publication gap longer than the re-read window still returns the newest published day."""
+    client = _client(reread_days=3, history="none")
+    client._validated_on = date(2026, 12, 29)
+    periods: list[tuple[str, str]] = []
+
+    def post(url: str, body: dict):
+        periods.append((body["AB"], body["BIS"]))
+        if url.endswith("/profile_eg"):
+            return []
+        if body["AB"] == "2026-12-15":
+            return [_record("1-1:1.9.0 G.01", "0,5", day="24.12.2026")]
+        return []
+
+    now = datetime(2026, 12, 29, 13, 0, tzinfo=module._vienna())
+    with (
+        patch.object(module, "_today", return_value=date(2026, 12, 29)),
+        patch.object(module, "_api_today", return_value=date(2026, 12, 29)),
+        patch.object(module, "_now", return_value=now),
+        patch.object(client, "_post", side_effect=post),
+    ):
+        (reading,) = client.historical_data(OWN)
+
+    assert periods == [
+        ("2026-12-26", "2026-12-29"),
+        ("2026-12-26", "2026-12-29"),
+        ("2026-12-15", "2026-12-29"),
+        ("2026-12-15", "2026-12-29"),
+    ]
+    assert reading["history_start"] == "2026-12-24"
+    assert reading["data_until"] == "2026-12-23T23:15:00+00:00"
+    assert reading["messwerte"][-1]["messwert"] == 500.0
+    assert "settles_at" not in reading
+
+
+def test_the_poll_cache_is_reopened_after_the_publication_window() -> None:
+    """A poll before publication is cached until noon and read again afterwards."""
+    client = _client(reread_days=3)
+    client._validated_on = date(2026, 12, 29)
+    served = [
+        _record("1-1:1.9.0 G.01", "0,5", day="26.12.2026"),
+        _record("1-1:1.9.0 G.01", "0,5", day="27.12.2026"),
+    ]
+    calls: list[str] = []
+
+    def post(url: str, body: dict):
+        calls.append(url.rsplit("/", 1)[1])
+        if url.endswith("/profile_eg"):
+            return []
+        return list(served)
+
+    today = date(2026, 12, 29)
+    morning = datetime(2026, 12, 29, 6, 0, tzinfo=module._vienna())
+    afternoon = datetime(2026, 12, 29, 12, 30, tzinfo=module._vienna())
+    evening = datetime(2026, 12, 29, 18, 0, tzinfo=module._vienna())
+    with (
+        patch.object(module, "_today", return_value=today),
+        patch.object(module, "_api_today", return_value=today),
+        patch.object(client, "_post", side_effect=post),
+    ):
+        with patch.object(module, "_now", return_value=morning):
+            (first,) = client.historical_data(OWN)
+        assert calls == ["profile_eg", "profile"]
+        assert first["settles_at"] == "2026-12-29T12:00:00+01:00"
+        assert first["data_until"] == "2026-12-26T23:15:00+00:00"
+
+        served.append(_record("1-1:1.9.0 G.01", "0,5", day="28.12.2026"))
+        with patch.object(module, "_now", return_value=afternoon):
+            (second,) = client.historical_data(OWN)
+        assert calls == ["profile_eg", "profile", "profile_eg", "profile"]
+        assert second["data_until"] == "2026-12-27T23:15:00+00:00"
+        assert "settles_at" not in second
+
+        with patch.object(module, "_now", return_value=evening):
+            client.historical_data(OWN)
+        assert len(calls) == 4
+
+
+def test_a_missing_day_after_the_publication_window_is_cached_for_the_day() -> None:
+    """A day still missing after 12:00 is not asked for again until the next day."""
+    client = _client(reread_days=3)
+    client._validated_on = date(2026, 12, 29)
+    calls: list[str] = []
+
+    def post(url: str, body: dict):
+        calls.append(url.rsplit("/", 1)[1])
+        if url.endswith("/profile_eg"):
+            return []
+        return [_record("1-1:1.9.0 G.01", "0,5", day="26.12.2026")]
+
+    today = date(2026, 12, 29)
+    afternoon = datetime(2026, 12, 29, 13, 0, tzinfo=module._vienna())
+    with (
+        patch.object(module, "_today", return_value=today),
+        patch.object(module, "_api_today", return_value=today),
+        patch.object(module, "_now", return_value=afternoon),
+        patch.object(client, "_post", side_effect=post),
+    ):
+        (first,) = client.historical_data(OWN)
+        assert calls == ["profile_eg", "profile"]
+        assert "settles_at" not in first
+        client.historical_data(OWN)
+    assert len(calls) == 2
+
+
+def test_a_poll_before_publication_asks_for_a_refresh() -> None:
+    """A poll that lacks yesterday before noon names the publication close as settles_at."""
+    client = _client(reread_days=3)
+    morning = datetime(2026, 11, 7, 6, 0, tzinfo=module._vienna())
+    with (
+        patch.object(module, "_now", return_value=morning),
+        patch.object(client, "_post", return_value=RECORDS[:1]),
+    ):
+        (reading,) = client.historical_data(OWN)
+    assert reading["settles_at"] == "2026-11-07T12:00:00+01:00"

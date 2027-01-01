@@ -139,3 +139,24 @@ async def test_the_history_is_read_three_months_at_a_time(recorder_mock: Recorde
     end = _midnight(TODAY + timedelta(days=1))
     assert len(rows) == (end.timestamp() - _midnight(date(2026, 7, 1)).timestamp()) // 3600
     assert rows[-1]["sum"] == pytest.approx(len(rows) * 4 / 1000)
+
+
+async def test_a_long_first_import_is_split_across_polls(recorder_mock: Recorder, hass: HomeAssistant) -> None:
+    """At most the configured reads per import run are made; the next poll goes on."""
+    history = _History(date(2025, 11, 1), date(2025, 11, 1), [])
+    importer = statistics.StatisticsImporter(
+        hass, history, months_per_read=3, reads_per_import=4
+    )
+
+    assert len(await _import(hass, importer, history)) > 0
+    assert history.ranges == [
+        (date(2025, 11, 1), date(2026, 1, 31)),
+        (date(2026, 2, 1), date(2026, 4, 30)),
+        (date(2026, 5, 1), date(2026, 7, 31)),
+        (date(2026, 8, 1), date(2026, 10, 31)),
+    ]
+
+    rows = await _import(hass, importer, history)
+    assert history.ranges == [(date(2026, 10, 31), TODAY)]
+    end = _midnight(TODAY + timedelta(days=1))
+    assert rows[-1]["start"] == (end - timedelta(hours=1)).timestamp()

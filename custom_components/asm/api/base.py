@@ -10,6 +10,10 @@ class SmartmeterClient(ABC):
     # historical_data.
     history_months_per_read = 1
 
+    # How many history reads one statistics import run makes before it leaves the
+    # rest to the next poll; None reads the whole history in one run.
+    history_reads_per_import = None
+
     def __init__(self, username, password):
         self.username = username
         self.password = password

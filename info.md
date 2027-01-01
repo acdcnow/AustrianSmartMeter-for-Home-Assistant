@@ -1,14 +1,23 @@
 # Austria Smartmeter for Home Assistant
 
-**Version 1.5.1-beta.2 (pre-release)** · Requires Home Assistant **2026.9** or newer
+**Version 1.5.1-beta.3 (pre-release)** · Requires Home Assistant **2026.9** or newer
 
 Custom integration for Austrian smart meters. It reads electricity and gas consumption,
 feed-in, instantaneous power, market prices and tariff planning data from grid operator
 portals, API platforms, a local P1 interface and public price feeds, and provides the
 entities and long-term statistics used by the Home Assistant Energy dashboard.
 
-## New in 1.5.1-beta.2
+## New in 1.5.1-beta.3
 
+- **Salzburg Netz reliability (issue #20):** a publication pause or API throttle no longer
+  blanks the load profile sensors; the last published day stays visible, polls before the
+  12:00 publication window refresh afterwards, and a long history import is spread over
+  several polls.
+- **Latest Data for Salzburg load profiles:** the diagnostic sensor shows how far the
+  electricity data reaches (`data_until`), and failed polls keep the previous readings and
+  record `last_error` / `last_error_at` in diagnostics.
+
+This includes the 1.5.1-beta.2 additions:
 - **enVIEW portal (other grid operator):** enter the portal address to use the white-label
   enVIEW client for more small Austrian grid operators.
 - **Re-authentication:** after a password change, Home Assistant asks you to
@@ -18,7 +27,7 @@ entities and long-term statistics used by the Home Assistant Energy dashboard.
 - **Coordinator/recorder and re-authentication tests** added; daily-only fallbacks are
   verified to stay out of long-term statistics.
 
-This includes the 1.5.1-beta.1 provider additions:
+and the 1.5.1-beta.1 provider additions:
 - **Stromnetz Graz:** unofficial portal client with 15-minute values after opt-in and a
   daily sensor fallback.
 - **Netz Burgenland:** enVIEW portal client for 15-minute/daily consumption and feed-in

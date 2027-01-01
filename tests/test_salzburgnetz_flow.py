@@ -288,11 +288,12 @@ async def test_coordinator_prefers_the_options(hass: HomeAssistant) -> None:
     assert (client.metering_points, client.reread_days, client.history) == ([OTHER], 2, "none")
 
 
-@pytest.mark.parametrize(("data", "months"), [({**CREDENTIALS, "metering_points": OWN}, 3), ({"provider": "awattar", "market_area": "at"}, 1)])
-async def test_months_per_history_read(hass: HomeAssistant, data: dict, months: int) -> None:
-    """Salzburg Netz reads the history three months per request, the other providers one."""
+@pytest.mark.parametrize(("data", "months", "reads"), [({**CREDENTIALS, "metering_points": OWN}, 3, 4), ({"provider": "awattar", "market_area": "at"}, 1, None)])
+async def test_months_per_history_read(hass: HomeAssistant, data: dict, months: int, reads: int | None) -> None:
+    """Salzburg Netz reads the history three months per request and four reads per import."""
     coordinator = AustriaSmartMeterCoordinator(hass, _entry(hass, **data))
     assert coordinator._statistics._months_per_read == months
+    assert coordinator._statistics._reads_per_import == reads
 
 
 async def test_device_removal_only_for_unread_metering_points(hass: HomeAssistant) -> None:

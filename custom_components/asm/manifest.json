@@ -16,5 +16,5 @@
         "dsmr-parser==1.11.1",
         "lxml"
     ],
-    "version": "1.5.1-beta.2"
+    "version": "1.5.1-beta.3"
 }

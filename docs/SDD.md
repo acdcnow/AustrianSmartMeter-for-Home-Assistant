@@ -2,9 +2,9 @@
 
 **Project:** Austria Smartmeter for Home Assistant  
 **Integration domain:** `asm`  
-**Version:** `1.5.1-beta.2`  
+**Version:** `1.5.1-beta.3`  
 **Status:** Pre-release  
-**Last updated:** 2026-12-29
+**Last updated:** 2027-01-01
 
 This document specifies how the integration is built: modules, data models, provider
 contracts, reading shapes, statistics, entities, flows, and tests. Read the
@@ -179,7 +179,7 @@ Coordinator mapping:
 | `DsmrClient` | Local serial port or `socket://` via `dsmr-parser`/`serialx` | Cumulative `1.8.0`/`2.8.0` in Wh; `1.7.0`/`2.7.0` in W | Lazy import; version-specific baud/framing from `dsmr_versions.py`; encrypted telegram key; M-Bus gas/water not exposed; exclusive port use |
 | `AwattarClient` | Public `GET /v1/marketdata` for `at`/`de` | Current hourly price in ct/kWh; attributes for next hour/min/max/avg and raw value | One response serves all price readings; fair-use cache; no credentials; negative prices preserved |
 | `SelectraClient` | Bearer token; qualification questionnaire + `/planning/prices` | Tariff price in ct/kWh with next band and period attributes; feed-in price | Plan cached until `next_update`; quota headers parsed; expired plan still served with `plan_expired`; questionnaire driven by flow |
-| `SalzburgNetzClient` | POST-only Bearer API; GPNR + optional ZP/AB/BIS/FORMAT | Electricity: 15-minute profile readings (`QUARTER_HOUR`, Wh), interval statistics. Gas: yearly m³ meter reading + billed periods | Checkbox metering points, tolerant JSON/field lookup, daily caches, per-point/category throttles, login/key checks once/day, three-year history floor, gas routing described below |
+| `SalzburgNetzClient` | POST-only Bearer API; GPNR + optional ZP/AB/BIS/FORMAT | Electricity: 15-minute profile readings (`QUARTER_HOUR`, Wh), interval statistics. Gas: yearly m³ meter reading + billed periods | Checkbox metering points, tolerant JSON/field lookup, publication-aware daily caches, 14-day fallback when the re-read window is empty, per-point/category throttles, login/key checks once/day, three-year history floor, four history reads per poll, gas routing described below |
 | `EwerkGoestingClient` / `StadtwerkeAmstettenClient` | mein-portal.at Next.js RSC login and pages; action-ID discovery | Latest settled day consumption/production in Wh; 15-minute interval statistics for long-term history | RSC `Next-Action` login, session cookie refresh, assets discovery, 30-day QH windows, `settles_at` at 12:00 next day, 12:05 refresh, history from contract start |
 | `GenericMeinPortalClient` | Same mein-portal.at Next.js RSC flow with a user-entered `portal_host` | Same as E-Werk Gösting | Host validated/normalised to a `*.mein-portal.at` https origin; per-instance branding; no separate parser |
 | `StromnetzGrazClient` | Web portal JSON API, email/password login, JWT bearer token | `OptIn`: 15-minute consumption intervals (`QUARTER_HOUR`, Wh); `OptMiddle`: daily consumption (`DAY`, Wh, no statistic) | JWT expiry parsing and re-login once on 401/403; `readingsAvailableSince` metadata rounded up to a quarter; 31-day request chunks; `interval_minutes=15`; `asm:<meterPointID>_consumption` |
@@ -242,6 +242,35 @@ Coordinator mapping:
   Login errors are re-raised. No-usable-data warnings log response field names only, not
   values.
 
+### 4.3 Salzburg Netz electricity publication handling (issue #20)
+
+* **Fallback window:** a poll reads `[today - reread_days, api_today]`. If that window
+  returns no records, `historical_data()` reads once more with `FALLBACK_REREAD_DAYS`
+  (14 days, clamped to the three-year API floor and `api_today`) and caches the fallback
+  separately. `history_start` is widened to the oldest returned record day so the
+  statistics import accepts fallback days even with `history: none`.
+* **Publication-aware cache:** `_profiles` entries hold `(cached_day, records,
+  recheck_after)`. A poll result that lacks the newest completed day (yesterday) before
+  `PUBLISHED_BY_HOUR` (12:00 Vienna) gets `recheck_after` at today 12:00: polls before noon
+  use the cache, and the first poll after 12:00 refetches once. Polls after 12:00 cache a
+  still-incomplete result for the rest of the day, so a holiday pause does not trigger
+  repeated requests.
+* **Freshness metadata:** electricity readings carry `data_until` (newest interval start +
+  15 minutes, so the existing DataUntil diagnostic entity is created) and, when yesterday
+  is missing before 12:00, `settles_at` at today 12:00 Vienna; the coordinator's settle
+  refresh then runs at 12:05.
+* **Kept readings and error visibility:** `_async_read_portal()` keeps the previous
+  readings of a metering point when `historical_data()` raises `SmartmeterError` or returns
+  an empty list. On error the snapshot gains `last_error` and `last_error_at` (UTC ISO);
+  both are removed by the next successful read and exposed through the diagnostics file.
+  This also applies to other providers routed through the same coordinator path.
+* **History request budget:** `SalzburgNetzClient.history_reads_per_import = 4` is passed
+  to `StatisticsImporter`; an import run stops after four history chunks (about 12 months,
+  2 requests each for a non-community meter) and the next poll resumes after the last
+  imported hour. This keeps a three-year `history: maximum` first import below the API's
+  ~25 profile requests per 24 hours per metering point instead of triggering a 429 pause
+  that blanks polls.
+
 ---
 
 ## 5. Normalised coordinator data and reading contract
@@ -269,6 +298,8 @@ Coordinator mapping:
     "stats": {
         # provider ready-made statistics, e.g. consumptionYesterday
     },
+    "last_error": "...",          # optional: why historical_data failed (last poll)
+    "last_error_at": "ISO UTC",   # optional: when the error was recorded
 }
 ```
 
@@ -341,6 +372,9 @@ import is already running.
 * First import starts at `history_start` (clamped to 3 years back) and reads in chunks of
   `history_months_per_read` months (3 for Salzburg, 1 for others). Empty leading months
   are remembered during the loaded session so a refused import resumes after them.
+* When the client sets `history_reads_per_import` (Salzburg: 4), one import run reads at
+  most that many chunks; the remaining chunks are read by the next poll after the last
+  imported hour.
 * `plan_corrections()` compares poll values with stored hours and rewrites from the earliest
   stale/missing hour to the last imported hour with running sums continuing from the stored
   prior total.
@@ -534,11 +568,12 @@ Test files (pytest, `pytest-homeassistant-custom-component`):
 | `test_dsmr_client.py` | Serial settings per DSMR version, framing, error message |
 | `test_energylive_client.py` | Device discovery/cache, measurement parsing, rate-limit handling |
 | `test_noe_client.py` | Login edge cases, daily consumption, energy-community split |
-| `test_salzburgnetz_client.py` | Metering point discovery, profiles, caching, history start, API date limits |
-| `test_salzburgnetz_limits.py` | Throttle pauses, 429 handling, failed listing retry, equipment details |
-| `test_salzburgnetz_flow.py` | Setup/options checkboxes, labels, validation, device removal, translations |
+| `test_salzburgnetz_client.py` | Metering point discovery, profiles, caching, publication-aware recheck, 14-day fallback, history start, API date limits |
+| `test_salzburgnetz_limits.py` | Throttle pauses, 429 handling, failed listing retry, equipment details, kept readings and `last_error` diagnostics |
+| `test_salzburgnetz_flow.py` | Setup/options checkboxes, labels, validation, device removal, translations, history read settings |
 | `test_salzburgnetz_earlier_entries.py` | Backward compatibility of 1.2.2 entries |
 | `test_salzburgnetz_gas.py` | Gas detection/routing, readings/bills parsing, caching, gas sensor, recorder-backed billed statistics |
+| `test_salzburgnetz_issue20.py` | Issue #20 timeline: empty re-read window, fallback day kept, sensor/DataUntil values, recorder statistics and full recovery |
 | `test_stromnetzgraz_client.py` | Graz JWT login, installation listing, opt-state routing, interval/daily readings, metadata quarter rounding |
 | `test_netzburgenland_client.py` | enVIEW login, linked accounts, 15-minute/daily values, feed-in, token re-login |
 | `test_linznetz_client.py` | Keycloak form login, JSF switch/show/export sequence, CSV DST parsing, daily fallback, portal-change errors |
@@ -547,7 +582,7 @@ Test files (pytest, `pytest-homeassistant-custom-component`):
 | `test_reading_builders.py` | History/re-read helper, metering-point selection, interval/daily reading builders |
 | `test_reauth_and_options.py` | Re-authentication, credential update, regional history/re-read/metering-point options, portal-address validation |
 | `test_regional_statistics.py` | Coordinator poll → reading builders → recorder statistics; daily fallback is not imported |
-| `test_statistics_history.py` | History read chunking, empty/refused months, statistic billing acceptance |
+| `test_statistics_history.py` | History read chunking, empty/refused months, per-poll read cap and resumption, statistic billing acceptance |
 
 Commands:
 
@@ -560,22 +595,24 @@ python -m venv .venv
 The HA test harness imports Unix-only modules; full suite runs under Linux/WSL. On
 Windows, individual client tests that avoid HA fixtures can run with
 `--noconftest -p no:homeassistant`; the HA-dependent suite requires compatibility stubs.
-At the 1.5.1-beta.2 pre-release the suite contains 254 tests and passes (230 at
-1.5.1-beta.1, 170 at 1.5.0).
+At the 1.5.1-beta.3 pre-release the suite contains 263 tests and passes (254 at
+1.5.1-beta.2, 230 at 1.5.1-beta.1, 170 at 1.5.0).
 
 ---
 
 ## 12. Release and versioning
 
 * The version lives in `custom_components/asm/manifest.json`; the current pre-release sets
-  `"version": "1.5.1-beta.2"`.
+  `"version": "1.5.1-beta.3"`.
 * `CHANGELOG.md` follows Keep a Changelog and Semantic Versioning; the 1.5.1-beta.1 entry
   records the regional provider adapters and configurable mein-portal.at support, the
-  1.5.1-beta.2 entry records enVIEW, re-authentication and regional options, and the 1.5.0
-  entry records the Salzburg Netz gas support (issue #19) and documentation set.
-* Release tags use the bare version (`1.5.0`, `1.5.1-beta.1`, `1.5.1-beta.2`) like previous
-  releases; GitHub releases are created from the tag with release notes derived from the
-  changelog. A version with a `-beta.N` suffix is published as a GitHub pre-release.
+  1.5.1-beta.2 entry records enVIEW, re-authentication and regional options, the
+  1.5.1-beta.3 entry records the Salzburg Netz issue #20 fixes, and the 1.5.0 entry records
+  the Salzburg Netz gas support (issue #19) and documentation set.
+* Release tags use the bare version (`1.5.0`, `1.5.1-beta.1`, `1.5.1-beta.2`,
+  `1.5.1-beta.3`) like previous releases; GitHub releases are created from the tag with
+  release notes derived from the changelog. A version with a `-beta.N` suffix is published
+  as a GitHub pre-release.
 * Documentation files to keep in sync for a release:
   * `README.md` — interactive user guide with topic jump links.
   * `info.md` — short Marketplace/HACS summary.

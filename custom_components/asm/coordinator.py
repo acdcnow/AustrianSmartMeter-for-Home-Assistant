@@ -54,8 +54,14 @@ class AustriaSmartMeterCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         self._client_lock = asyncio.Lock()
         # Imports the readings that carry a statistic_id into the long-term
         # statistics, in the background (statistics.py).
+        reads_per_import = getattr(self.client, "history_reads_per_import", None)
         self._statistics = StatisticsImporter(
-            hass, self._async_read_history, self.client.history_months_per_read
+            hass,
+            self._async_read_history,
+            self.client.history_months_per_read,
+            reads_per_import=(
+                reads_per_import if isinstance(reads_per_import, int) else None
+            ),
         )
         self._shut_down = False
         # Cancels the refresh scheduled for held-back values (settles_at), if any.
@@ -133,6 +139,7 @@ class AustriaSmartMeterCoordinator(DataUpdateCoordinator[dict[str, Any]]):
         contracts = await self.hass.async_add_executor_job(self.client.zaehlpunkte)
         consumption_stats = await self._async_consumption_stats()
 
+        previous = self.data if isinstance(self.data, dict) else {}
         data: dict[str, Any] = {}
         for contract in contracts:
             zaehlpunkte = contract.get("zaehlpunkte") or []
@@ -141,23 +148,33 @@ class AustriaSmartMeterCoordinator(DataUpdateCoordinator[dict[str, Any]]):
                 if not zp_num:
                     continue
 
-                data[zp_num] = {"info": zp_info, "readings": [], "stats": {}}
-                data[zp_num]["stats"] = _match_stats(
+                previous_item = previous.get(zp_num)
+                previous_readings = (
+                    previous_item.get("readings")
+                    if isinstance(previous_item, dict)
+                    else None
+                ) or []
+                entry: dict[str, Any] = {"info": zp_info, "readings": [], "stats": {}}
+                entry["stats"] = _match_stats(
                     consumption_stats, zp_num, len(contracts), len(zaehlpunkte)
                 )
 
                 try:
-                    data[zp_num]["readings"] = (
-                        await self.hass.async_add_executor_job(
-                            lambda zp=zp_num: self.client.historical_data(
-                                zaehlpunktnummer=zp
-                            )
+                    readings = await self.hass.async_add_executor_job(
+                        lambda zp=zp_num: self.client.historical_data(
+                            zaehlpunktnummer=zp
                         )
                     )
                 except SmartmeterError as err:
                     LOGGER.warning(
                         "Could not fetch historic data for %s: %s", zp_num, err
                     )
+                    entry["readings"] = previous_readings
+                    entry["last_error"] = str(err)
+                    entry["last_error_at"] = dt_util.utcnow().isoformat()
+                else:
+                    entry["readings"] = readings if readings else previous_readings
+                data[zp_num] = entry
 
         return data
 

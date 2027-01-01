@@ -375,16 +375,26 @@ class StatisticsImporter:
     """Import the readings that carry a statistic_id into long-term statistics."""
 
     def __init__(
-        self, hass: HomeAssistant, read_history: ReadHistory, months_per_read: int = 1
+        self,
+        hass: HomeAssistant,
+        read_history: ReadHistory,
+        months_per_read: int = 1,
+        reads_per_import: int | None = None,
     ) -> None:
         """Initialize the importer.
 
         ``read_history`` reads a range of days, up to ``months_per_read`` calendar
-        months at a time.
+        months at a time. At most ``reads_per_import`` reads are made per import
+        run; without it, the whole history is read in one run.
         """
         self.hass = hass
         self._read_history = read_history
         self._months_per_read = max(1, months_per_read)
+        self._reads_per_import = (
+            reads_per_import
+            if isinstance(reads_per_import, int) and reads_per_import > 0
+            else None
+        )
         self._lock = asyncio.Lock()
         self._recorder_missing_logged = False
         self._warned: set[tuple[Any, ...]] = set()
@@ -683,10 +693,19 @@ class StatisticsImporter:
         """
         first = min(job.first_day for job in jobs)
         settled = today - timedelta(seconds=GAP_LIMIT)
+        reads = 0
         for read_first, read_last in _months(first, today, self._months_per_read):
+            if self._reads_per_import is not None and reads >= self._reads_per_import:
+                LOGGER.debug(
+                    "The statistics import of %s read %d chunk(s) in this run; it "
+                    "goes on with the next poll",
+                    zaehlpunkt, reads,
+                )
+                return
             # A read that is over before it is awaited does not give the event
             # loop a turn: a long backfill yields after every read.
             await asyncio.sleep(0)
+            reads += 1
             try:
                 readings = await self._read_history(zaehlpunkt, read_first, read_last)
             except SmartmeterError as err:

@@ -93,7 +93,7 @@ from __future__ import annotations
 import logging
 import re
 import time
-from collections.abc import Mapping
+from collections.abc import Iterable, Mapping
 from datetime import date, datetime, timedelta, timezone, tzinfo
 from email.utils import parsedate_to_datetime
 from typing import Any
@@ -177,6 +177,9 @@ _VOLUME_UNITS = ("m", "m3")
 DEFAULT_REREAD_DAYS = 3
 MIN_REREAD_DAYS = 2
 MAX_REREAD_DAYS = 14
+# How far back a poll looks when its re-read window holds no record at all, for
+# instance over a holiday when the operator publishes nothing for several days.
+FALLBACK_REREAD_DAYS = MAX_REREAD_DAYS
 
 # How far back the first statistics import of a metering point reads.
 HISTORY_NONE = "none"
@@ -283,6 +286,15 @@ IMPORT_YEARS = 1
 # were refused with HTTP 400 after 43 s (2026-11).
 HISTORY_MONTHS_PER_READ = 3
 
+# How many history reads one statistics import run makes before leaving the rest
+# to the next poll: four chunks are about a year and stay well below the ~25
+# profile requests a metering point may make per 24 hours.
+HISTORY_READS_PER_IMPORT = 4
+
+# The operator publishes a day between 10:00 and 12:00 the next day; before that
+# a missing yesterday may still arrive and is asked for again afterwards.
+PUBLISHED_BY_HOUR = 12
+
 # The suffix after the register ("1-1:1.9.0 G.01"). In ``profile_eg``, "G.01" with
 # no energy community named is the metering point's measured total; the other
 # suffixes and the rows of a community are its shares (seen 2026-11). It does not
@@ -324,6 +336,11 @@ def _vienna() -> tzinfo:
         return timezone.utc
 
 
+def _now() -> datetime:
+    """Return the current moment in the operator's timezone."""
+    return datetime.now(_vienna())
+
+
 def _today() -> date:
     """Return the current date in the operator's timezone."""
     return datetime.now(_vienna()).date()
@@ -332,6 +349,11 @@ def _today() -> date:
 def _api_today() -> date:
     """Return the latest date the API accepts as ``BIS``: the current date in UTC."""
     return datetime.now(timezone.utc).date()
+
+
+def _publication_close(day: date) -> datetime:
+    """Return the moment by which the operator has published ``day``."""
+    return datetime(day.year, day.month, day.day, PUBLISHED_BY_HOUR, tzinfo=_vienna())
 
 
 def _scalar(value: Any) -> str:
@@ -550,6 +572,18 @@ def _record_timestamp(record: dict[str, Any]) -> datetime | None:
     if clock is not None:
         day = day.replace(hour=clock[0], minute=clock[1], second=clock[2])
     return _localise(day, offset)
+
+
+def _profile_days(records: Iterable[dict[str, Any]]) -> set[date]:
+    """Return the local days the load profile records carry rows for."""
+    days: set[date] = set()
+    for record in records:
+        if not isinstance(record, dict):
+            continue
+        stamp = _record_timestamp(record)
+        if stamp is not None:
+            days.add(stamp.astimezone(_vienna()).date())
+    return days
 
 
 def _csv_records(lines: list[str]) -> list[dict[str, Any]]:
@@ -1063,6 +1097,7 @@ def _readings_from_profile(
     zaehlpunkt: str | None = None,
     name: str | None = None,
     history_start: date | None = None,
+    settles_at: datetime | None = None,
 ) -> list[dict[str, Any]]:
     """Turn load profile records into the integration's reading contract.
 
@@ -1071,7 +1106,8 @@ def _readings_from_profile(
     recent one and charts the rest. With the metering point given, the energy
     registers also carry what the long-term statistics import needs.
     ``history_start`` is the first day of a first import; without it, the default
-    settings decide.
+    settings decide. ``settles_at`` is when the newest completed day is expected
+    to have been published.
     """
     if history_start is None:
         history_start = _import_start(_today(), DEFAULT_HISTORY, DEFAULT_REREAD_DAYS)
@@ -1125,6 +1161,13 @@ def _readings_from_profile(
                 entry["day_total_wh"] = round(total, 3)
         reading["messwerte"] = [entry for entry, _ in values]
         reading["records_read"] = len(values)
+        if values:
+            newest = datetime.fromisoformat(reading["messwerte"][-1]["zeitpunkt"])
+            reading["data_until"] = (
+                newest + timedelta(minutes=INTERVAL_MINUTES)
+            ).isoformat()
+        if settles_at is not None:
+            reading["settles_at"] = settles_at.isoformat()
         if zaehlpunkt:
             _add_statistics(reading, zaehlpunkt, name or zaehlpunkt, history_start)
     return [readings[obis] for obis in sorted(readings)]
@@ -1278,6 +1321,7 @@ class SalzburgNetzClient(SmartmeterClient):
     """Client for the Salzburg Netz service portal API."""
 
     history_months_per_read = HISTORY_MONTHS_PER_READ
+    history_reads_per_import = HISTORY_READS_PER_IMPORT
 
     def __init__(
         self,
@@ -1320,7 +1364,10 @@ class SalzburgNetzClient(SmartmeterClient):
         self._listing_retry_at: datetime | None = None
         self._found: dict[str, dict[str, Any]] = {}
         self._device_details: dict[str, tuple[date, dict[str, Any]]] = {}
-        self._profiles: dict[tuple[str, str, str], tuple[date, list[dict[str, Any]]]] = {}
+        self._profiles: dict[
+            tuple[str, str, str],
+            tuple[date, list[dict[str, Any]], datetime | None],
+        ] = {}
         self._meter_reading_rows: tuple[date, list[dict[str, Any]]] | None = None
         self._consumption_rows: tuple[date, list[dict[str, Any]]] | None = None
         # After an HTTP 429 the category (its URL) is not requested until this
@@ -1609,7 +1656,8 @@ class SalzburgNetzClient(SmartmeterClient):
     # ------------------------------------------------------------- readings
 
     def _profile_records(
-        self, identifier: str, ab: str, bis: str, cache: bool = True
+        self, identifier: str, ab: str, bis: str, cache: bool = True,
+        warn_empty: bool = True,
     ) -> list[dict[str, Any]]:
         """Return the records of the measured total of a period, cached for the day.
 
@@ -1619,11 +1667,17 @@ class SalzburgNetzClient(SmartmeterClient):
         False) is neither cached - the first statistics import reads its history a
         few months at a time, and each period only once - nor warned about when
         empty: a period before the meter delivered values has none.
+
+        A poll period is cached for the day. A result that still lacks the newest
+        completed day before the operator's publication close (12:00) is read once
+        more after that moment: the day may arrive between the polls.
         """
         cache_key = (identifier, ab, bis)
+        today = _today()
         cached = self._profiles.get(cache_key)
-        if cached is not None and cached[0] == _today():
-            return cached[1]
+        if cached is not None and cached[0] == today:
+            if cached[2] is None or _now() < cached[2]:
+                return cached[1]
 
         body = self._body(identifier, ab, bis)
         community = _records(self._post(PROFILE_URLS["profile_eg"], body))
@@ -1640,7 +1694,7 @@ class SalzburgNetzClient(SmartmeterClient):
                     identifier, ab, bis,
                 )
             return records
-        if not records:
+        if not records and warn_empty:
             LOGGER.warning(
                 "Salzburg Netz: the load profile of %s for %s to %s held no record "
                 "this adapter recognised. The JSON shape of the API is not "
@@ -1649,7 +1703,12 @@ class SalzburgNetzClient(SmartmeterClient):
                 ab,
                 bis,
             )
-        self._profiles[cache_key] = (_today(), records)
+        recheck_after: datetime | None = None
+        if today - timedelta(days=1) not in _profile_days(records):
+            close = _publication_close(today)
+            if _now() < close:
+                recheck_after = close
+        self._profiles[cache_key] = (today, records, recheck_after)
         return records
 
     def _billed_energy(self, identifier: str) -> list[dict[str, Any]]:
@@ -1761,15 +1820,40 @@ class SalzburgNetzClient(SmartmeterClient):
         latest = _api_today().isoformat()
         bis = min(bis or latest, latest)
 
-        records = (
-            []
-            if ab and ab > bis
-            else self._profile_records(identifier, ab or "", bis, cache=not history)
-        )
+        records: list[dict[str, Any]] = []
+        if not (ab and ab > bis):
+            records = self._profile_records(
+                identifier, ab or "", bis, cache=not history,
+                warn_empty=False,
+            )
+            if not history and not records:
+                fallback_ab = _iso_date(today - timedelta(days=FALLBACK_REREAD_DAYS))
+                if (
+                    fallback_ab
+                    and (not ab or fallback_ab < ab)
+                    and fallback_ab <= bis
+                ):
+                    LOGGER.debug(
+                        "Salzburg Netz: no load profile of %s for %s to %s; "
+                        "reading back to %s",
+                        identifier, ab, bis, fallback_ab,
+                    )
+                    records = self._profile_records(
+                        identifier, fallback_ab, bis, cache=True
+                    )
+
+        history_start = _import_start(today, self.history, self.reread_days)
+        days = _profile_days(records)
+        if days and min(days) < history_start:
+            history_start = min(days)
+        settles_at: datetime | None = None
+        if not history:
+            close = _publication_close(today)
+            if today - timedelta(days=1) not in days and _now() < close:
+                settles_at = close
         name = (self._found.get(identifier) or {}).get("zaehlpunktName") or "Smart Meter"
         return _readings_from_profile(
-            records, identifier, name,
-            _import_start(today, self.history, self.reread_days),
+            records, identifier, name, history_start, settles_at
         )
 
     def consumptions(self) -> list[dict[str, Any]]:

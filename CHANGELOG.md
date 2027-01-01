@@ -6,6 +6,34 @@ this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.htm
 
 The current line requires **Home Assistant 2026.9** or newer.
 
+## [1.5.1-beta.3] - 2027-01-01
+
+### Added
+
+* Salzburg electricity readings now carry `data_until` (end of the newest quarter hour), so
+  the **Latest Data** diagnostic sensor shows how far the data reaches.
+
+### Fixed
+
+* **Salzburg Netz: empty readings after a publication pause (issue #20).** A re-read window
+  that holds no record at all (for example over a holiday when Salzburg Netz publishes
+  nothing for several days) now falls back to the last 14 days, so the sensors keep showing
+  the newest published day instead of becoming empty. The fallback days are included in the
+  reading's `history_start`, so the statistics import accepts them even with
+  `history: none`.
+* **Salzburg Netz: new days appear after the publication window.** A poll before 12:00 that
+  still lacks yesterday is cached only until 12:00 Vienna and refreshed afterwards; the
+  reading carries `settles_at` at 12:00 so the coordinator schedules the refresh. A result
+  cached before noon no longer hides the new day until the next day.
+* **Salzburg Netz: failed or empty polls keep the last readings.** When a metering point's
+  read fails with a `SmartmeterError` (for example an HTTP 429 pause) or returns no
+  readings, the coordinator keeps the previous readings and records `last_error` /
+  `last_error_at` in the entry diagnostics; a successful poll clears the error.
+* **Salzburg Netz: a three-year first import no longer exhausts the daily request limit.**
+  History reads stop after four chunks (about 12 months) per poll and continue with the
+  next poll, so `history: maximum` does not trip the API's ~25 requests per 24 hours and
+  leave polls empty behind a 429 pause.
+
 ## [1.5.1-beta.2] - 2026-12-29
 
 ### Added

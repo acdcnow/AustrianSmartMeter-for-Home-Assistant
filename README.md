@@ -6,7 +6,7 @@
 
 **Electricity, gas, prices and tariffs for your Home Assistant Energy dashboard.**
 
-[![Version](https://img.shields.io/badge/version-1.5.1--beta.2-orange?style=flat-square)](CHANGELOG.md)
+[![Version](https://img.shields.io/badge/version-1.5.1--beta.3-orange?style=flat-square)](CHANGELOG.md)
 [![Home Assistant](https://img.shields.io/badge/Home%20Assistant-2026.9%2B-41BDF5?style=flat-square)](https://www.home-assistant.io/)
 [![License](https://img.shields.io/badge/license-GPL--3.0-blue?style=flat-square)](LICENSE)
 
@@ -14,12 +14,12 @@
 
 </div>
 
-> **Pre-release 1.5.1 beta 2 — regional providers, re-authentication and options.** This
-> pre-release adds **Stromnetz Graz**, **Netz Burgenland**, **LINZ NETZ**,
-> **Netz Oberösterreich**, a configurable **mein-portal.at** option and a configurable
-> **enVIEW portal** option for other small grid operators. It also adds re-authentication
-> after a password change and history, re-read and metering-point options for the regional
-> providers, next to the **Salzburg Netz gas metering** added in 1.5.0. See the
+> **Pre-release 1.5.1 beta 3 — Salzburg Netz reliability fixes.** This pre-release fixes
+> Salzburg Netz empty readings after a publication pause or API throttle (issue #20) and
+> adds a **Latest Data** timestamp for load profiles. It builds on **1.5.1 beta 2**
+> (**Stromnetz Graz**, **Netz Burgenland**, **LINZ NETZ**, **Netz Oberösterreich**,
+> configurable **mein-portal.at** and **enVIEW portal** options, re-authentication and
+> regional provider options) and the **Salzburg Netz gas metering** added in 1.5.0. See the
 > [supported providers](#topic-providers) and the [changelog](CHANGELOG.md).
 
 <a id="topic-start" name="topic-start"></a>
@@ -197,8 +197,20 @@ the long-term statistics `asm:<metering point>_consumption` and
 
 * **Days each update reads again** — default 3, range 2–14. Corrects days that Salzburg
   Netz publishes late; more days make responses larger, not requests more frequent.
+* If the configured re-read window holds no record at all — for example during a
+  publication pause over a holiday — the integration reads back up to 14 days once, so the
+  sensors keep showing the newest published day instead of becoming empty.
+* Salzburg Netz publishes a day between 10:00 and 12:00 the next day. A poll before 12:00
+  that still lacks yesterday is cached only until 12:00 and refreshed after the publication
+  window closes.
+* Each load profile sensor carries `data_until` (the end of its newest quarter hour); the
+  diagnostic **Latest Data** sensor shows the same timestamp. If a request fails or yields
+  no readings, the last readings stay on the sensors and the reason is stored as
+  `last_error` / `last_error_at` in the entry diagnostics.
 * **History of the first import** — none, one month, one year (default) or three years.
-  Only used while a metering point has no statistics yet.
+  Only used while a metering point has no statistics yet. Long first imports are read in
+  chunks of up to four history requests per poll and continue with the next poll, staying
+  below the API's daily request limit.
 * For energy-community members, `profile_eg` is read first. If it has no rows for a
   completed day, `profile` fills the missing quarter hours. Community shares are not
   imported; only the metering point's measured total is used.
@@ -595,8 +607,10 @@ configured interval.
   reading it. Its statistics stay and its device can then be deleted on the device page.
   If the integration is not loaded, enter 33-character metering points (`AT…`) or 10-digit
   facility numbers (`003…`), separated by commas.
-* **Days each update reads again** — 2–14, default 3.
+* **Days each update reads again** — 2–14, default 3. If the window holds no record, the
+  client falls back to the last 14 days to keep the newest published day visible.
 * **History of the first import** — none, one month, one year (default) or three years.
+  A long first import continues over several polls, at most four history requests per poll.
 * **Update Interval (minutes)** — minimum 60.
 
 The re-read and history settings apply to electricity load profiles; gas readings and
@@ -836,8 +850,13 @@ no value, check the debug log for `/readings` and `/consumption` responses and c
 metering point is selected under the integration options. If `consumption` is refused, the
 gas meter reading sensor still works; billed energy is imported again with the next poll.
 
-If a load profile is empty, make sure the point is an electricity metering point starting
-with `AT004000` and that the selected history/re-read settings and API key are valid.
+Salzburg Netz publishes a day between 10:00 and 12:00 the next day and can pause for
+several days around holidays. The integration then reads back up to 14 days so the sensors
+keep showing the newest published day; **Latest Data** shows how far the data reaches, and
+`last_error` / `last_error_at` in the entry diagnostics name a refused request (for example
+an HTTP 429 pause). If the load profile is still empty, make sure the point is an
+electricity metering point starting with `AT004000`, the metering point is ticked in the
+options, and the selected history/re-read settings and API key are valid.
 </details>
 
 <details>
@@ -932,7 +951,7 @@ The test suite covers:
 | [README.md](README.md) | This interactive user guide |
 | [docs/ACD.md](docs/ACD.md) | Architecture Concept Document — context, drivers, decisions, constraints |
 | [docs/SDD.md](docs/SDD.md) | Software Design Document — modules, contracts, data shapes, entities, tests |
-| [CHANGELOG.md](CHANGELOG.md) | Release history, including the 1.5.1-beta.2 pre-release |
+| [CHANGELOG.md](CHANGELOG.md) | Release history, including the 1.5.1-beta.3 pre-release |
 | [info.md](info.md) | Short Marketplace/HACS summary |
 | [LICENSE](LICENSE) | GNU General Public License v3.0 |
 

@@ -13,6 +13,8 @@ from custom_components.asm.api import client_salzburgnetz as module
 from custom_components.asm.api.client_salzburgnetz import SalzburgNetzClient
 from custom_components.asm.api.errors import SmartmeterConnectionError
 from custom_components.asm.const import DOMAIN
+from custom_components.asm.coordinator import AustriaSmartMeterCoordinator, _earliest_settling
+from custom_components.asm.diagnostics import async_get_config_entry_diagnostics
 from custom_components.asm.sensor import async_setup_entry as async_setup_sensors
 
 OWN = "AT0040000000000000000000000000001"
@@ -161,10 +163,95 @@ async def test_value_sensors_come_with_a_later_poll(hass: HomeAssistant) -> None
     readings = module._readings_from_profile(_records("0,5"), OWN, "Smart Meter")
     coordinator.data = {OWN: {"info": info, "readings": readings, "stats": {}}}
     listener()
-    assert [entity.unique_id for entity in added[1]] == [f"{OWN}_1-1:1.9.0"]
+    assert [entity.unique_id for entity in added[1]] == [
+        f"{OWN}_1-1:1.9.0",
+        f"{OWN}_data_until",
+    ]
     coordinator.data = {OWN: {"info": info, "readings": module._readings_from_profile(_records("0,7"), OWN, "Smart Meter"), "stats": {}}}
     listener()
     assert len(added) == 2
+
+
+def _coordinator_client(*answers) -> MagicMock:
+    """Return a client whose historical_data answers are ``answers``."""
+    client = MagicMock()
+    client.is_logged_in.return_value = True
+    client.is_login_expired.return_value = False
+    client.zaehlpunkte.return_value = [{"zaehlpunkte": [{"zaehlpunktnummer": OWN}]}]
+    client.consumptions.return_value = []
+    client.history_months_per_read = 3
+    client.history_reads_per_import = 4
+    client.historical_data.side_effect = list(answers)
+    return client
+
+
+def _coordinator_entry(hass: HomeAssistant) -> MockConfigEntry:
+    entry = MockConfigEntry(
+        domain=DOMAIN,
+        unique_id="salzburgnetz_10000000",
+        data={"provider": "salzburgnetz", "api_key": "key", "gpnr": "10000000", "metering_points": OWN},
+        options={"scan_interval": 360},
+    )
+    entry.add_to_hass(hass)
+    return entry
+
+
+async def test_a_failed_poll_keeps_the_last_readings(hass: HomeAssistant) -> None:
+    """A refused poll keeps the last readings and names the error in the diagnostics."""
+    good = module._readings_from_profile(_records("0,5"), OWN, "Smart Meter")
+    newer = module._readings_from_profile(_records("0,7"), OWN, "Smart Meter")
+    client = _coordinator_client(
+        good,
+        SmartmeterConnectionError(
+            "profile_eg not requested: the API refused it with HTTP 429, the next "
+            "request goes out after midnight"
+        ),
+        newer,
+    )
+    entry = _coordinator_entry(hass)
+    with patch("custom_components.asm.coordinator.get_client", return_value=client):
+        coordinator = AustriaSmartMeterCoordinator(hass, entry)
+        first = await coordinator._async_update_data()
+        assert first[OWN]["readings"] == good and "last_error" not in first[OWN]
+
+        coordinator.data = first
+        second = await coordinator._async_update_data()
+        assert second[OWN]["readings"] == good
+        assert "HTTP 429" in second[OWN]["last_error"]
+        assert second[OWN]["last_error_at"]
+
+        coordinator.data = second
+        entry.runtime_data = coordinator
+        diagnostics = await async_get_config_entry_diagnostics(hass, entry)
+        assert "HTTP 429" in diagnostics["meters"][OWN]["last_error"]
+
+        coordinator.data = second
+        third = await coordinator._async_update_data()
+        assert third[OWN]["readings"] == newer
+        assert "last_error" not in third[OWN]
+
+
+async def test_an_empty_poll_keeps_the_last_readings(hass: HomeAssistant) -> None:
+    """An empty answer does not replace the last readings with nothing."""
+    good = module._readings_from_profile(_records("0,5"), OWN, "Smart Meter")
+    client = _coordinator_client(good, [])
+    entry = _coordinator_entry(hass)
+    with patch("custom_components.asm.coordinator.get_client", return_value=client):
+        coordinator = AustriaSmartMeterCoordinator(hass, entry)
+        first = await coordinator._async_update_data()
+        coordinator.data = first
+        second = await coordinator._async_update_data()
+    assert second[OWN]["readings"] == good
+    assert "last_error" not in second[OWN]
+
+
+def test_a_poll_before_publication_schedules_a_refresh() -> None:
+    """A reading that lacks yesterday before noon names the publication close."""
+    reading = {"settles_at": "2026-12-29T12:00:00+01:00"}
+    now = datetime(2026, 12, 29, 6, 0, tzinfo=timezone.utc)
+    assert _earliest_settling({OWN: {"readings": [reading]}}, now) == datetime(
+        2026, 12, 29, 11, 0, tzinfo=timezone.utc
+    )
 
 
 def test_a_refused_equipment_read_leaves_the_load_profile(caplog: pytest.LogCaptureFixture) -> None:
